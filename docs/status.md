@@ -1,6 +1,6 @@
 # Research status
 
-Last updated: November 27, 2026.
+Last updated: November 29, 2026.
 
 Target: Canon EOS 750D / Rebel T6i, Canon firmware 1.1.0.
 Scope: PC-only research. The owner's camera and SD card have not been used.
@@ -9,13 +9,11 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
-- Closed the remaining pre-RAW call cuts in two supplied-state driver-start scenarios. Native execution retains the original frame through enabled descriptor setup, actual event wait/clear, intermediate component start, inactive SAF return and RAW start. The component's pending/empty branches pass, with no physical register reads. [Connected driver-start checks](750d-start-after-timer.md#execution-boundaries).
+- Executed initialized SAF inside six additional connected driver-start scenarios. The native logger filter, geometry/address/channel helpers and optional callback execute normally. Both SAF data-bearing branches execute, independently and together. A native loader-descriptor experiment identifies the original initialized-data source for the first branch's command table. Empty SAF with its real registered callback publishes driver bit `0x40` and kernel event `0x240`; pending second-channel work sends commands and leaves the SAF aggregation incomplete. [SAF findings](750d-saf-start.md).
 
-- Executed the enabled descriptor preparation branch through its native processing setup and return. A sixth timer-to-start case checks 39 physical-location writes, dimension and rectangle packing in four blocks, global parameter retention and the subsequent wait/RAW start slices. All hardware registers are passive RAM. [Enabled preparation](750d-start-after-timer.md#execution-boundaries).
+- Replayed all 39 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The new verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
 
-- Executed the descriptor preparation call before the RAW start wait for the supplied disabled extra-processing branch. The real helper returns after its global/configuration stores and is followed by the existing native wait and RAW start checks. This fifth timer-to-start scenario closes one earlier execution cut. [Descriptor preparation](750d-start-after-timer.md#execution-boundaries).
-
-- Executed the timer update and native start wait/clear on the same event object, followed by the RAW call site across explicit component-helper cuts. Four scenarios cover enabled/disabled timer, preseeded flags and empty pending address. Register-read guards confirm that these slices accept software flags without consulting channel status. [Timer-to-start checks](750d-start-after-timer.md).
+- Retained the original timer, descriptor preparation and intermediate-component checks. Fourteen start scenarios now include eight continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
 
 - Ran the two-buffer source through the ARM recorder and both PC file backends. The independent MLV parser verified exactly three valid frames in each delayed-completion run, including their timestamps, crop metadata and payload hashes. The four normal and short-write regression cases also passed. [Disk verification](raw14-disk-bridge.md#verified-scenarios).
 

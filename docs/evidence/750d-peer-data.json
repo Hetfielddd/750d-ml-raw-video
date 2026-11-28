@@ -1,0 +1,41 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "native_template_copy_executed": true,
+  "native_calls_stubbed": false,
+  "segments": [
+    {
+      "destination": "0xdff00000",
+      "source": "0xfe744d60",
+      "size": "0x2e78"
+    },
+    {
+      "destination": "0xdff40800",
+      "source": "0xfe747be0",
+      "size": "0xf718"
+    },
+    {
+      "destination": "0x1ac0000",
+      "source": "0xfe757300",
+      "size": "0xb060"
+    },
+    {
+      "destination": "0x1ae0000",
+      "source": "0xfe762368",
+      "size": "0x2a41c0"
+    }
+  ],
+  "saf_table_address": "0x1ac7f20",
+  "saf_table_source": "0xfe75f220",
+  "saf_command_table": [
+    "0xd0008090",
+    "0xd0008120",
+    "0xd0037240",
+    "0xd0008be8",
+    "0xd0008c50",
+    "0xd0037244"
+  ],
+  "stopped_before_transport": true,
+  "peer_boot_validated": false,
+  "camera_binding_enabled": false
+}

@@ -26,6 +26,8 @@ A November 27 head check found the same upstream `dev` and `edmac_cleanup` revis
 
 `raw_vidx` also changes its worker to use `copy_rectangle()` and removes module-managed copy semaphore callbacks in this branch. A simpler recorder still depends on a valid RAW source, packing/geometry, destination redirection and a real copy backend. It does not bypass milestones 4/5 of the [roadmap](roadmap.md).
 
+A November 29 refresh again found upstream `dev` at `142472e95054d73640f50789ac0fd66325499d82`, `edmac_cleanup` at `562c699589a98989e66ff2d0634748cf0f14bc44`, and the same four Tragic Lantern branch heads listed above. A fresh GitHub connector read of the 750D platform directory confirmed baseline-identical blob identities for `internals.h`, `consts.h` and `function_overrides.c`. This refresh covers those heads and files; no new forum review or inspection of every public branch is claimed.
+
 ## Decision
 
 Continue the target-specific capture/completion investigation, retain 7D2's full-width 14-bit/synchronous-copy approach as the first integration reference, and account for the newer copy API when writing the eventual adapter. No checked upstream change eliminates the 750D source/completion/cache gaps. The current baseline and disabled camera bindings remain unchanged.

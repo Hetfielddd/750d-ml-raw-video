@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Replay the bounded 750D probes and compare their saved JSON evidence.
+
+Requires the private identified main-code record and Unicorn. Does not boot,
+install, emulate sensor DMA, regenerate evidence or enable camera bindings.
+"""
+import argparse
+import hashlib
+import importlib
+import json
+from pathlib import Path
+
+from decrypt_750d_fir import MAIN_SHA256
+
+
+EVIDENCE_NAMES = {
+    'completion': 'completion-events',
+    'raw_route': 'raw-address-route',
+    'shadow_read': 'register-shadows',
+}
+
+
+def verify(data, root):
+    if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
+        raise ValueError('Expected the identified 750D 1.1.0 main-code record')
+    # Keep the same length for the hash-rejection check.
+    changed = bytearray(data)
+    changed[0] ^= 1
+    changed = bytes(changed)
+    results = []
+    for path in sorted((root / 'scripts').glob('probe_750d_*.py')):
+        suffix = path.stem.removeprefix('probe_750d_')
+        name = EVIDENCE_NAMES.get(suffix, suffix.replace('_', '-'))
+        evidence = root / 'docs' / 'evidence' / f'750d-{name}.json'
+        expected = json.loads(evidence.read_text(encoding='utf-8'))
+        module = importlib.import_module(path.stem)
+        for invalid in (b'', changed):
+            try:
+                module.probe(invalid)
+            except ValueError:
+                pass
+            else:
+                raise RuntimeError(f'{path.stem} accepted an unidentified input')
+        actual = json.loads(json.dumps(module.probe(data)))
+        if actual != expected:
+            raise RuntimeError(f'{path.stem} differs from {evidence.name}')
+        results.append({'probe': path.stem, 'evidence_matches': True,
+                        'wrong_length_rejected': True, 'wrong_hash_rejected': True})
+    if not results:
+        raise RuntimeError('No native probes were discovered')
+    return {'passed': True, 'probe_count': len(results), 'probes': results,
+            'camera_accessed': False, 'sensor_dma_emulated': False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('main_record', type=Path)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parent.parent
+    print(json.dumps(verify(args.main_record.read_bytes(), root), indent=2))
+
+
+if __name__ == '__main__':
+    main()
