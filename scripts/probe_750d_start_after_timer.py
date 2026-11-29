@@ -11,6 +11,8 @@ from probe_750d_peer_data import probe as peer_data_probe
 from probe_750d_processing_commit import (SOURCE_RANGES as COMMIT_RANGES,
     TARGETS as COMMIT_TARGETS, configuration as commit_configuration,
     expected_stores as commit_expected_stores)
+from probe_750d_processing_start import (SOURCE_RANGES as START_RANGES,
+    configuration as start_configuration)
 
 
 def probe(data):
@@ -83,6 +85,11 @@ def probe(data):
     ranges += tuple((lo - app_delta, hi - app_delta) for lo, hi in COMMIT_RANGES)
     ranges += ((0xfe750e62, 0xfe750e66), (0xfe74f40c, 0xfe74f410),
                (0xfe86f7c0 - app_delta, 0xfe86f7c4 - app_delta))
+    ranges += tuple((lo - app_delta, hi - app_delta) for lo, hi in START_RANGES)
+    ranges += ((0xfe750e66, 0xfe750e72), (0xfe750e86, 0xfe750e8a),
+               (0xfe74f3fc, 0xfe74f400), (0xfe751b8c, 0xfe751b96),
+               (0xfe751be8, 0xfe751bf4), (0xfe753806, 0xfe753814))
+    ranges += ((0xfe86f08a - app_delta, 0xfe86f094 - app_delta),)
 
     cases = []
     for timer_enabled, initial_flags, pending, prepare in (
@@ -103,8 +110,11 @@ def probe(data):
             (True, 0x200, pending_address, 13),
             (True, 0x200, pending_address, 14),
             (True, 0x200, pending_address, 15),
-            (True, 0x200, pending_address, 16)):
-        active_preparation = prepare >= 2
+            (True, 0x200, pending_address, 16),
+            (True, 0x200, pending_address, 17),
+            (True, 0x200, pending_address, 18)):
+        full_driver = prepare >= 17
+        active_preparation = prepare >= 2 and not full_driver
         connected_start = prepare >= 3
         initialized_saf = prepare >= 5
         saf_pending = prepare >= 10 or prepare in (6, 8)
@@ -113,11 +123,14 @@ def probe(data):
         component_pending = prepare == 3
         post_raw = prepare >= 11
         post_component_initialized = prepare >= 12
-        post_first_address = 0x5d000000 if prepare in (12, 13, 15, 16) else 0
-        post_second_address = 0x5f000000 if prepare in (12, 14, 15, 16) else 0
+        post_first_address = 0x5d000000 if prepare in (12, 13, 15, 16, 17, 18) else 0
+        post_second_address = 0x5f000000 if prepare in (12, 14, 15, 16, 17, 18) else 0
         post_component_pending = bool(post_first_address)
         processing_commit = prepare >= 15
         commit_gate, commit_second_gate, commit_shadow = ((1, 3, 1) if prepare == 15 else (0, 0, 2))
+        start_guards = int(prepare == 18)
+        start_optional = prepare == 18
+        _, start_channel, start_guard_base, expected_start = start_configuration(data, start_guards, start_optional)
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
         rx, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
@@ -154,6 +167,15 @@ def probe(data):
                     if page not in existing:
                         pages += ((page, page + app_delta),)
                         existing.add(page)
+        if full_driver:
+            existing = {page for page, _ in pages}
+            for lo, hi in START_RANGES:
+                for page in range((lo - app_delta) & ~4095,
+                                  ((hi - 1 - app_delta) & ~4095) + 4096, 4096):
+                    if page not in existing:
+                        pages += ((page, page + app_delta),)
+                        existing.add(page)
+            pages += ((0x1d71000, 0x1d71000 + app_delta),)
         for page, source in pages:
             uc.mem_map(page, 4096, rx)
             uc.mem_write(page, data[source - base:source - base + 4096])
@@ -172,9 +194,12 @@ def probe(data):
             for page in (0xd0011000, 0xd0045000):
                 uc.mem_map(page, 4096, rw)
         if processing_commit:
-            for page in sorted({reg & ~4095 for reg in commit_registers}):
+            all_registers = commit_registers + ([reg for reg, _ in start_configuration(data, 0, True)[3]] if full_driver else [])
+            for page in sorted({reg & ~4095 for reg in all_registers}):
                 if not any(lo <= page and page + 4095 <= hi for lo, hi, _ in uc.mem_regions()):
                     uc.mem_map(page, 4096, rw)
+        if full_driver:
+            uc.mem_map(0x1ad9000, 4096, rw)
         uc.mem_map(stop, 4096, rx)
 
         def put(address, value):
@@ -201,6 +226,15 @@ def probe(data):
             put(commit_gates[1], commit_second_gate)
             for reg in commit_conditional:
                 put(shadow + (reg & 0x7ffff), commit_shadow)
+        if full_driver:
+            put(preparation_state + 124, start_channel)
+            put(preparation_state + 116, int(start_optional))
+            put(preparation_state + 132, 7)
+            put(0x1ad81c4 + start_channel * 4, 0xa5a5a5a5)
+            put(0x1ad81c4 + 7 * 4, 0x5a5a5a5a)
+            put(0x1ac1fe0, 0)
+            for offset in (0, 4, 8):
+                put(start_guard_base + offset, start_guards)
         if post_raw:
             for state in (0x1ac2268, 0x1ac2144, 0x1ac21b8):
                 put(state, 0)
@@ -251,6 +285,8 @@ def probe(data):
                          0xd0004508, 0xd0004504, 0xd0004500, 0xd0008120, 0xd0037218)
         if processing_commit:
             hardware += tuple(commit_registers)
+        if full_driver:
+            hardware += tuple(reg for reg, _ in start_configuration(data, 0, True)[3]) + (0xd0037450,)
         allowed = {driver + 4, event + 8, descriptor + 84, raw + 36, 0x1ad81c8,
                    *hardware, *(shadow + (reg & 0x7ffff) for reg in hardware)}
         if prepare:
@@ -266,6 +302,9 @@ def probe(data):
             allowed |= {saf_state + 12, saf_state + 16}
         if post_component_pending:
             allowed |= {0x1ac2268 + 32, 0x1ad81d4, 0x1ad81d8}
+        if full_driver:
+            allowed.add(0x1ad81c4 + start_channel * 4)
+            allowed.add(0x1ad81c4 + 7 * 4)
         boundary, reached, errors, stores = stop, [], [], []
         copy_calls, copied_templates, commit_calls = [], [], []
 
@@ -312,7 +351,7 @@ def probe(data):
                 uc.reg_write(UC_ARM_REG_LR, stop | 1)
                 uc.reg_write(UC_ARM_REG_R0, argument)
             uc.emu_start(entry | 1, base + len(data),
-                         count=1024 if active_preparation else 320, timeout=500_000)
+                         count=2048 if post_raw else (1024 if active_preparation else 320), timeout=500_000)
             if errors or reached != [target]:
                 raise RuntimeError(f'{entry:#x} failed to reach {target:#x}: {errors}/{reached}')
 
@@ -437,6 +476,17 @@ def probe(data):
                             or (word(event + 8), word(driver + 4)) != flags_before_post
                             or uc.reg_read(UC_ARM_REG_CPSR) & 0x80):
                         raise RuntimeError('Wrong connected processing commit')
+                    commit_stores = stores.copy()
+                    if full_driver:
+                        run(0xfe750e66, stop, fresh=False)
+                        if (stores != expected_start + [(0xd0037450, 1)]
+                                or uc.reg_read(UC_ARM_REG_SP) != stack
+                                or uc.reg_read(UC_ARM_REG_R0) != 0
+                                or word(0x1ad81c4 + start_channel * 4)
+                                or word(0x1ad81c4 + 7 * 4) != (0 if start_optional else 0x5a5a5a5a)
+                                or (word(event + 8), word(driver + 4)) != flags_before_post
+                                or uc.reg_read(UC_ARM_REG_CPSR) & 0x80):
+                            raise RuntimeError(f'Wrong complete driver return: {stores}')
         elif stores or word(event + 8) != ready_flags or word(raw + 36) != pending:
             raise RuntimeError('Blocked start changed flag or address state')
         cases.append({'timer_enabled': timer_enabled, 'supplied_flags': hex(initial_flags),
@@ -459,8 +509,16 @@ def probe(data):
                           if component_pending else []}
                          if connected_start else {}),
                       'flags_at_end': hex(word(event + 8)),
-                      **({'post_raw_helpers_executed': 4 if processing_commit else 3,
-                          'post_raw_stop': '0xfe750e66' if processing_commit else '0xfe750e62',
+                      **({'full_driver_returned': True, 'driver_return_value': 0,
+                          'driver_native_return_instruction': '0xfe750e88',
+                          'supplied_processing_channel': start_channel,
+                          'supplied_processing_guard_words': start_guards,
+                          'processing_optional_channel_enabled': start_optional,
+                          'supplied_processing_optional_channel': 7,
+                          'processing_commit_stores': [[hex(a), hex(v)] for a, v in commit_stores]}
+                         if full_driver else {}),
+                      **({'post_raw_helpers_executed': 6 if full_driver else (4 if processing_commit else 3),
+                          'post_raw_stop': 'caller_return' if full_driver else ('0xfe750e66' if processing_commit else '0xfe750e62'),
                           'processing_commit_executed': processing_commit,
                           'post_component_stores': [[hex(a), hex(v)] for a, v in post_component_stores],
                           'post_component_had_pending_work': post_component_pending,
@@ -478,12 +536,14 @@ def probe(data):
             'hardware_completion_validated': False, 'camera_binding_enabled': False,
             'limits': 'Supplied enabled timer and no-waiter event object, descriptor, '
                       'normal RAW state and passive register RAM. Cases five through '
-                      'twenty execute descriptor preparation. Cases seven through twenty '
+                      'twenty-two execute descriptor preparation. Cases seven through twenty-two '
                       'also execute intermediate component and SAF paths '
                       'through RAW return, preserving the driver frame. Cases fifteen through '
-                      'twenty also execute the next three native helpers. Cases nineteen '
-                      'and twenty additionally execute the entire processing commit through '
-                      'its return at driver instruction FE750E66. Earlier cases '
+                      'twenty-two also execute the next three native helpers. Cases nineteen '
+                      'through twenty-two additionally execute the entire processing commit. '
+                      'Cases twenty-one and twenty-two disable extra processing, exercise the optional '
+                      'processing channel off/on, then execute every remaining call through the native '
+                      'driver return at FE750E88. Channel and guard words are supplied. Earlier cases '
                       'omit these intervening calls. '
                       'No success returns are supplied. Timer invocation and initial '
                       'flags are fixture inputs. Physical DMA, scheduling, frame identity '

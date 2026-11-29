@@ -11,6 +11,8 @@ Reviewed November 29, 2026. Target: 750D firmware 1.1.0. This consolidates the e
 ## Partially complete: 2 milestones
 
 4. **Target-specific capture and copy bindings.** Candidate RAW address/channel, parameter routing, register shadows, geometry arithmetic and a primary fast-copy candidate have been traced and tested in bounded fixtures. Live geometry, packing, active mode/channel ownership and safe calling context remain unverified. Camera bindings are disabled.
+   Two bounded PC cases now execute the entire non-alternate driver-start function through its native return, with supplied channels, guards and extra processing disabled. All calls execute and the stack is restored. This verifies a software path, while live configuration and device behavior remain open. [Complete driver return](750d-processing-start.md).
+
 5. **Completed-frame ownership and safe copying.** Native command order, notification routes, stop-like requests, event flags and several candidate completion chains are characterized. A qualified whole-frame completion event, its exact buffer identity, safe reuse interval and cross-core/cache contract are not yet established. This is the principal research uncertainty before a real source adapter can be trusted.
 
    Initialized SAF start now executes through actual command and callback helpers. Empty SAF work can publish driver completion bit `0x40`, as verified through the native registration and real kernel event update. This further rules out treating aggregate notification alone as a completed-frame contract. [SAF checks](750d-saf-start.md).
