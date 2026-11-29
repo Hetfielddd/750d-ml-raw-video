@@ -17,7 +17,8 @@ def probe(data):
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE, UC_HOOK_MEM_READ,
                          UC_HOOK_MEM_WRITE, UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A9, UC_ARM_REG_CPSR,
-                                   UC_ARM_REG_R0, UC_ARM_REG_SP, UC_ARM_REG_LR)
+                                   UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
+                                   UC_ARM_REG_SP, UC_ARM_REG_LR)
     base, delta, app_delta = 0xfe0a0000, 0x7e7473e0, 0xfcc82368
     raw, driver, shadow = 0x1ac2220, 0x1ac1830, 0x200000
     event, descriptor, stack, stop = 0x100000, 0x101000, 0x10d000, 0x10f000
@@ -70,6 +71,11 @@ def probe(data):
     ranges += ((0xfe7512a2, 0xfe7512aa), (0xfe74f270, 0xfe74f27a),
                (0xfe83ac54 - app_delta, 0xfe83ac5e - app_delta),
                (0x80009cbc, 0x80009cf0), (0x80009d48, 0x80009d50))
+    ranges += ((0xfe750e56, 0xfe750e62), (0xfe74f178, 0xfe74f17c),
+               (0xfe839ac8 - app_delta, 0xfe839b14 - app_delta),
+               (0xfe752a5c, 0xfe752a8c), (0xfe74f994, 0xfe74f998),
+               (0x140c, 0x1470), (0xfe7533cc, 0xfe7533e6),
+               (0xfe75340e, 0xfe753410))
 
     cases = []
     for timer_enabled, initial_flags, pending, prepare in (
@@ -84,20 +90,29 @@ def probe(data):
             (True, 0x200, pending_address, 7),
             (True, 0x200, pending_address, 8),
             (True, 0x200, pending_address, 9),
-            (True, 0x200, pending_address, 10)):
+            (True, 0x200, pending_address, 10),
+            (True, 0x200, pending_address, 11),
+            (True, 0x200, pending_address, 12),
+            (True, 0x200, pending_address, 13),
+            (True, 0x200, pending_address, 14)):
         active_preparation = prepare >= 2
         connected_start = prepare >= 3
         initialized_saf = prepare >= 5
-        saf_pending = prepare in (6, 8, 10)
+        saf_pending = prepare in (6, 8, 10, 11, 12, 13, 14)
         saf_first_pending = prepare >= 9
         saf_callback_registered = prepare >= 7
         component_pending = prepare == 3
+        post_raw = prepare >= 11
+        post_component_initialized = prepare >= 12
+        post_first_address = 0x5d000000 if prepare in (12, 13) else 0
+        post_second_address = 0x5f000000 if prepare in (12, 14) else 0
+        post_component_pending = bool(post_first_address)
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
         rx, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
         uc.mem_map(base, (len(data) + 4095) & ~4095, rx)
         uc.mem_write(base, data)
-        pages = ((0, 0xfe744d60),) + tuple((page, page + delta) for page in (
+        pages = ((0, 0xfe744d60), (0x1000, 0xfe745d60)) + tuple((page, page + delta) for page in (
             0x80002000, 0x80003000, 0x80004000, 0x80007000, 0x80008000,
             0x80009000, 0x8000a000, 0x8000c000, 0x8000f000))
         pages += tuple((page, page + app_delta) for page in (0x1bb7000, 0x1bed000))
@@ -158,6 +173,13 @@ def probe(data):
         put(event + 8, initial_flags)
         put(event + 16, 7)
         put(0x1ac40a4, shadow)
+        if post_raw:
+            for state in (0x1ac2268, 0x1ac2144, 0x1ac21b8):
+                put(state, 0)
+            if post_component_initialized:
+                for offset, value in ((0, 1), (20, 4), (24, 5),
+                                      (28, post_first_address), (32, post_second_address)):
+                    put(0x1ac2268 + offset, value)
         if connected_start:
             put(component_state, 1)
             put(component_state + 8, 0x13579bdf if component_pending else 0)
@@ -196,6 +218,9 @@ def probe(data):
         if saf_first_pending:
             hardware += tuple(range(0xd0004200, 0xd0004244, 4))
             hardware += (0xd0037240, 0xd0037244, 0xd0008d00, 0xd0008510)
+        if post_component_pending:
+            hardware += (0xd0004408, 0xd0004404, 0xd0004400,
+                         0xd0004508, 0xd0004504, 0xd0004500, 0xd0008120, 0xd0037218)
         allowed = {driver + 4, event + 8, descriptor + 84, raw + 36, 0x1ad81c8,
                    *hardware, *(shadow + (reg & 0x7ffff) for reg in hardware)}
         if prepare:
@@ -209,9 +234,17 @@ def probe(data):
                         0x1ad81c4 + 3 * 4, 0x1ad81cc}
         if saf_callback_registered:
             allowed |= {saf_state + 12, saf_state + 16}
+        if post_component_pending:
+            allowed |= {0x1ac2268 + 32, 0x1ad81d4, 0x1ad81d8}
         boundary, reached, errors, stores = stop, [], [], []
+        copy_calls, copied_templates = [], []
 
         def code_guard(emulator, address, size, _):
+            if address == 0x140c:
+                copy_calls.append([emulator.reg_read(reg) for reg in
+                                   (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)])
+            if address == 0xfe752a6e:
+                copied_templates.append(bytes(emulator.mem_read(emulator.reg_read(UC_ARM_REG_SP), 48)))
             if address == boundary:
                 reached.append(address)
                 emulator.emu_stop()
@@ -334,8 +367,8 @@ def probe(data):
                                     or word(saf_state + 4) != expected_saf_bits):
                 raise RuntimeError('Wrong initialized SAF pending/component state')
             gate_stores = stores.copy()
-            # Omit the intervening driver and SAF starts. The RAW call itself
-            # executes through the actual import, with no synthetic return.
+            # Connected cases retain every preceding call; earlier slice
+            # cases omit intervening starts. The RAW import is always native.
             run(0xfe750e52, 0xfe750e56, fresh=False)
             expected = ([(channel + 8, 0x1c62c000), (channel + 4, 0x20000000),
                          (channel, 1), (packing, 34), (trigger, 1)] if pending
@@ -344,6 +377,24 @@ def probe(data):
                     or uc.reg_read(UC_ARM_REG_SP) != stack - 16
                     or uc.reg_read(UC_ARM_REG_CPSR) & 0x80):
                 raise RuntimeError(f'Unexpected RAW start or empty callback stores: {stores}')
+            raw_stores = stores.copy()
+            if post_raw:
+                flags_before_post = word(event + 8), word(driver + 4)
+                run(0xfe750e56, 0xfe750e62, fresh=False)
+                expected_post = []
+                if post_component_pending:
+                    expected_post = [(0xd0004408, 0x1d000000), (0xd0004404, 0x20000000),
+                                     (0xd0004400, 1), (0xd0004508, post_second_address & 0x3fffffff),
+                                     (0xd0004504, 0x20000000), (0xd0004500, 1),
+                                     (0xd0008120, 1), (0xd0037218, 1)]
+                if (stores != expected_post or copy_calls != [[stack - 80, 0x8000f874, 48]]
+                        or copied_templates != [bytes(uc.mem_read(0x8000f874, 48))]
+                        or word(0x1ac2268 + 28) != post_first_address
+                        or word(0x1ac2268 + 32) != (0 if post_component_pending else post_second_address)
+                        or (word(event + 8), word(driver + 4)) != flags_before_post
+                        or uc.reg_read(UC_ARM_REG_SP) != stack - 16
+                        or uc.reg_read(UC_ARM_REG_CPSR) & 0x80):
+                    raise RuntimeError(f'Wrong native post-RAW sequence: {stores}/{copy_calls}')
         elif stores or word(event + 8) != ready_flags or word(raw + 36) != pending:
             raise RuntimeError('Blocked start changed flag or address state')
         cases.append({'timer_enabled': timer_enabled, 'supplied_flags': hex(initial_flags),
@@ -366,15 +417,27 @@ def probe(data):
                           if component_pending else []}
                          if connected_start else {}),
                       'flags_at_end': hex(word(event + 8)),
+                      **({'post_raw_helpers_executed': 3, 'post_raw_stop': '0xfe750e62',
+                          'post_component_had_pending_work': post_component_pending,
+                          'post_component_initialized': post_component_initialized,
+                          'post_component_first_address_before': hex(post_first_address),
+                          'post_component_second_address_before': hex(post_second_address),
+                          'post_component_first_address_after': hex(word(0x1ac2268 + 28)),
+                          'post_component_second_address_after': hex(word(0x1ac2268 + 32)),
+                          'native_template_copy_bytes': 48,
+                          'raw_stage_stores': [[hex(a), hex(v)] for a, v in raw_stores]}
+                         if post_raw else {}),
                       'final_stage_stores': [[hex(a), hex(v)] for a, v in stores]})
     return {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
             'physical_register_reads': False, 'native_calls_stubbed': False,
             'hardware_completion_validated': False, 'camera_binding_enabled': False,
             'limits': 'Supplied enabled timer and no-waiter event object, descriptor, '
                       'normal RAW state and passive register RAM. Cases five through '
-                      'fourteen execute descriptor preparation. Cases seven through fourteen '
+                      'eighteen execute descriptor preparation. Cases seven through eighteen '
                       'also execute intermediate component and SAF paths '
-                      'through RAW return, preserving the driver frame. Earlier cases '
+                      'through RAW return, preserving the driver frame. Cases fifteen through '
+                      'eighteen also execute the next three native helpers, stopping before '
+                      'processing commit at driver instruction FE750E62. Earlier cases '
                       'omit these intervening calls. '
                       'No success returns are supplied. Timer invocation and initial '
                       'flags are fixture inputs. Physical DMA, scheduling, frame identity '
