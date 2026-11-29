@@ -14,7 +14,7 @@ import struct
 from decrypt_750d_fir import MAIN_SHA256
 
 
-def probe(data):
+def probe(data, *, check_raw_stop=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     from unicorn import (Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
@@ -47,6 +47,8 @@ def probe(data):
               (0x44c, 0x470), (0xfe75399e, 0xfe7539be),
               (0xfe753806, 0xfe753814), (0xfe753834, 0xfe753856),
               (0xfe7545cc, 0xfe754630), (irq_forwarder, 0x1bb70aa))
+    if check_raw_stop:
+        ranges += ((0xfe839690, 0xfe8396b0),)
     ranges += ((0xfe83945a, 0xfe839462), (0xfe83946c, 0xfe839488),
                (0xfe8394f2, 0xfe8395ba), (0xfe86f828, 0xfe86f82c),
                (0xfe86f850, 0xfe86f854), (0xfe86f868, 0xfe86f86c),
@@ -72,7 +74,14 @@ def probe(data):
                     for name, (step, _) in irq_sequences.items()]
     setup_cases = {f'liveview_selector_{selector}': selector for selector in (1, 2, 3)}
     definitions += [(name, 34, 0, 'normal') for name in setup_cases]
+    stop_cases = ('uninitialized_stop', 'empty_pending_stop', 'stop_before_start',
+                  'stop_after_start', 'repeated_stop') if check_raw_stop else ()
+    if check_raw_stop:
+        definitions = [(name, 34, 0, 'uninitialized' if name == 'uninitialized_stop'
+                        else 'empty' if name == 'empty_pending_stop' else 'normal')
+                       for name in stop_cases]
     cases, irq_cases, config_cases = [], [], []
+    stop_results = []
     for name, fmt, irq, kind in definitions:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
@@ -184,6 +193,74 @@ def probe(data):
                 raise RuntimeError('Native RAW function failed to restore the incoming IRQ mask')
 
         start_control, start_packing, expected_geometry = initial_control, initial_packing, 0x04370e00
+        if name in stop_cases:
+            # Obtain pending state through the real RAW setter, then make its
+            # input packet inaccessible. Stop must not cancel or reread it.
+            put(state + 8, 0)
+            selected = 0 if kind == 'empty' else a
+            if kind != 'uninitialized':
+                put(config, selected)
+                put(config + 4, fmt)
+                uc.reg_write(UC_ARM_REG_R0, config)
+                uc.reg_write(UC_ARM_REG_R1, 0)
+                run(0xfe8396b0)
+                if word(state + 36) != selected:
+                    raise RuntimeError('RAW setter did not publish the stop-test pending address')
+                uc.mem_protect(config, 4096, 0)
+            initial_start_stores = []
+            if name == 'stop_after_start':
+                stores.clear()
+                run(0xfe8395c4)
+                initial_start_stores = stores.copy()
+                if reached != [stop] or word(state + 36) or word(destination) != a & 0x3fffffff:
+                    raise RuntimeError('Pre-stop start did not consume the native pending address')
+            before_state = bytes(uc.mem_read(state, 48))
+            before_registers = [word(address) for address in registers[:-1]]
+            pending_before = word(state + 36)
+            native_stop_stores = []
+            for _ in range(2 if name == 'repeated_stop' else 1):
+                stores.clear()
+                # No channel or packing register can be consulted while stop
+                # executes. These permissions are restored only for later start.
+                uc.mem_protect(0xd0004000, 4096, 0)
+                uc.mem_protect(0xd0037000, 4096, 0)
+                uc.mem_protect(shadow + 0x4000, 4096, 0)
+                uc.mem_protect(shadow + 0x37000, 4096, 0)
+                if kind == 'uninitialized':
+                    uc.mem_protect(0xd0008000, 4096, 0)
+                run(0xfe839690)
+                expected_stop = [] if kind == 'uninitialized' else [(hex(trigger), '0x80000000')]
+                if (reached != [stop]
+                        or [(item['address'], item['value']) for item in stores] != expected_stop
+                        or bytes(uc.mem_read(state, 48)) != before_state):
+                    raise RuntimeError('RAW stop changed pending/module state or its reviewed stores')
+                native_stop_stores.append(stores.copy())
+                for page in (0xd0004000, 0xd0037000, 0xd0008000,
+                             shadow + 0x4000, shadow + 0x37000):
+                    uc.mem_protect(page, 4096, UC_PROT_READ | UC_PROT_WRITE)
+            if [word(address) for address in registers[:-1]] != before_registers:
+                raise RuntimeError('RAW stop modified channel/packing state')
+            pending_after_stop = word(state + 36)
+            subsequent_start = None
+            if name in ('stop_before_start', 'stop_after_start'):
+                stores.clear()
+                run(0xfe8395c4)
+                if (reached != [stop] or word(state + 36) or (name == 'stop_before_start'
+                        and word(destination) != a & 0x3fffffff)
+                        or (name == 'stop_after_start' and stores)):
+                    raise RuntimeError('Unexpected RAW start after the component stop')
+                subsequent_start = {'register_stores': stores.copy(),
+                                    'pending_after': hex(word(state + 36)),
+                                    'destination_after': hex(word(destination))}
+            stop_results.append({'case': name, 'pending_before_stop': hex(pending_before),
+                                 'pending_after_stop': hex(pending_after_stop),
+                                 'native_stop_calls': len(native_stop_stores),
+                                 'native_stop_stores': native_stop_stores,
+                                 'initial_start_stores': initial_start_stores,
+                                 'subsequent_start': subsequent_start,
+                                 'channel_and_packing_pages_inaccessible_during_stop': True,
+                                 'module_state_unchanged_by_stop': True, 'passed': True})
+            continue
         if name in setup_cases:
             selector = setup_cases[name]
             # Supplied normal initializer context and cleared descriptor stack.
@@ -362,7 +439,7 @@ def probe(data):
                       'pending_cleared_after_command_stores': True,
                       'irq_mask_restored': True, 'geometry_unchanged': True,
                       'republication_sequence_checked': kind == 'repeat', 'passed': True})
-    return {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
+    report = {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
             'direct_irq_destination_cases': irq_cases,
             'liveview_configuration_cases': config_cases,
             'native_calls_stubbed': False, 'register_addresses_are_artificial_ram': True,
@@ -380,13 +457,27 @@ def probe(data):
                       'use supplied local initializer context, omit callback registration '
                       'and sample supplied register words after start. No scheduler, transport, '
                       'sensor, DMA, pixels, cache coherence or completion is modeled.'}
+    if check_raw_stop:
+        report.update({'native_raw_stop': '0xfe839690',
+                       'separate_raw_stop_cases': stop_results,
+                       'full_stop_driver_executed': False,
+                       'alternate_raw_branch_executed': False,
+                       'limits': 'Five native non-alternate RAW-component stop scenarios, '
+                           'with supplied initialized state/channel/packing and passive trigger RAM. '
+                           'Channel and packing pages are inaccessible during each stop call. '
+                           'Actual setter input becomes inaccessible after publication. '
+                           'Optional start calls run before or after stop without resetting pending. '
+                           'Full driver stop, physical trigger semantics, transfer drain, '
+                           'DMA completion, pixels and safe image access are not validated.'})
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
+    parser.add_argument('--check-raw-stop', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes()), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), check_raw_stop=args.check_raw_stop), indent=2))
 
 
 if __name__ == '__main__':

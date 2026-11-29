@@ -48,7 +48,20 @@ def verify(data, root):
                         'wrong_length_rejected': True, 'wrong_hash_rejected': True})
     if not results:
         raise RuntimeError('No native probes were discovered')
+    from probe_750d_raw_command_order import probe as command_order_probe
+    for invalid in (b'', changed):
+        try:
+            command_order_probe(invalid, check_raw_stop=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('RAW stop replay accepted an unidentified main record')
+    expected_stop = json.loads((root / 'docs/evidence/750d-raw-stop.json').read_text(encoding='utf-8'))
+    if command_order_probe(data, check_raw_stop=True) != expected_stop:
+        raise RuntimeError('RAW stop replay differs from saved evidence')
     return {'passed': True, 'probe_count': len(results), 'probes': results,
+            'raw_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
+                         'wrong_hash_rejected': True},
             'camera_accessed': False, 'sensor_dma_emulated': False}
 
 

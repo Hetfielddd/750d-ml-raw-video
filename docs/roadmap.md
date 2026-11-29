@@ -22,6 +22,8 @@ Reviewed November 29, 2026. Target: 750D firmware 1.1.0. This consolidates the e
 
 5. **Completed-frame ownership and safe copying.** Native command order, notification routes, stop-like requests, event flags and several candidate completion chains are characterized. A qualified whole-frame completion event, its exact buffer identity, safe reuse interval and cross-core/cache contract are not yet established. This is the principal research uncertainty before a real source adapter can be trusted.
 
+   Five native RAW-component stop scenarios now show that a zero return preserves pending configuration and does not consult channel/packing state. A later actual start can still consume the preserved address. Full StopDriver and physical drain remain unverified; the component return alone is not a frame lease. [RAW stop lifecycle](750d-raw-stop.md).
+
    The full-mask driver timer callback now traces through its actual registration slot and Vtimer IRQ-326 preparation. Its checked handler can satisfy the native start-gate decision without consulting RAW state or channel registers. This rules out using the software gate alone as frame identity/completion evidence; the physical timer relationship remains open. [Vtimer source](750d-timer-irq-source.md).
 
    Initialized SAF start now executes through actual command and callback helpers. Empty SAF work can publish driver completion bit `0x40`, as verified through the native registration and real kernel event update. This further rules out treating aggregate notification alone as a completed-frame contract. [SAF checks](750d-saf-start.md).

@@ -1,0 +1,190 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "cases": [],
+  "direct_irq_destination_cases": [],
+  "liveview_configuration_cases": [],
+  "native_calls_stubbed": false,
+  "register_addresses_are_artificial_ram": true,
+  "dma_or_peripheral_behavior_modeled": false,
+  "pixel_memory_mapped": false,
+  "camera_binding_enabled": false,
+  "frame_lease_validated": false,
+  "limits": "Five native non-alternate RAW-component stop scenarios, with supplied initialized state/channel/packing and passive trigger RAM. Channel and packing pages are inaccessible during each stop call. Actual setter input becomes inaccessible after publication. Optional start calls run before or after stop without resetting pending. Full driver stop, physical trigger semantics, transfer drain, DMA completion, pixels and safe image access are not validated.",
+  "native_raw_stop": "0xfe839690",
+  "separate_raw_stop_cases": [
+    {
+      "case": "uninitialized_stop",
+      "pending_before_stop": "0x5c62c000",
+      "pending_after_stop": "0x5c62c000",
+      "native_stop_calls": 1,
+      "native_stop_stores": [
+        []
+      ],
+      "initial_start_stores": [],
+      "subsequent_start": null,
+      "channel_and_packing_pages_inaccessible_during_stop": true,
+      "module_state_unchanged_by_stop": true,
+      "passed": true
+    },
+    {
+      "case": "empty_pending_stop",
+      "pending_before_stop": "0x0",
+      "pending_after_stop": "0x0",
+      "native_stop_calls": 1,
+      "native_stop_stores": [
+        [
+          {
+            "address": "0xd0008090",
+            "value": "0x80000000",
+            "irq_masked": false
+          }
+        ]
+      ],
+      "initial_start_stores": [],
+      "subsequent_start": null,
+      "channel_and_packing_pages_inaccessible_during_stop": true,
+      "module_state_unchanged_by_stop": true,
+      "passed": true
+    },
+    {
+      "case": "stop_before_start",
+      "pending_before_stop": "0x5c62c000",
+      "pending_after_stop": "0x5c62c000",
+      "native_stop_calls": 1,
+      "native_stop_stores": [
+        [
+          {
+            "address": "0xd0008090",
+            "value": "0x80000000",
+            "irq_masked": false
+          }
+        ]
+      ],
+      "initial_start_stores": [],
+      "subsequent_start": {
+        "register_stores": [
+          {
+            "address": "0xd0004108",
+            "value": "0x1c62c000",
+            "irq_masked": false
+          },
+          {
+            "address": "0xd0004104",
+            "value": "0x20000008",
+            "irq_masked": false
+          },
+          {
+            "address": "0xd0004100",
+            "value": "0x1",
+            "irq_masked": false
+          },
+          {
+            "address": "0xd0037014",
+            "value": "0xa5a5b5e2",
+            "irq_masked": true
+          },
+          {
+            "address": "0xd0008090",
+            "value": "0x1",
+            "irq_masked": false
+          },
+          {
+            "address": "0x1ac2244",
+            "value": "0x0",
+            "irq_masked": false
+          }
+        ],
+        "pending_after": "0x0",
+        "destination_after": "0x1c62c000"
+      },
+      "channel_and_packing_pages_inaccessible_during_stop": true,
+      "module_state_unchanged_by_stop": true,
+      "passed": true
+    },
+    {
+      "case": "stop_after_start",
+      "pending_before_stop": "0x0",
+      "pending_after_stop": "0x0",
+      "native_stop_calls": 1,
+      "native_stop_stores": [
+        [
+          {
+            "address": "0xd0008090",
+            "value": "0x80000000",
+            "irq_masked": false
+          }
+        ]
+      ],
+      "initial_start_stores": [
+        {
+          "address": "0xd0004108",
+          "value": "0x1c62c000",
+          "irq_masked": false
+        },
+        {
+          "address": "0xd0004104",
+          "value": "0x20000008",
+          "irq_masked": false
+        },
+        {
+          "address": "0xd0004100",
+          "value": "0x1",
+          "irq_masked": false
+        },
+        {
+          "address": "0xd0037014",
+          "value": "0xa5a5b5e2",
+          "irq_masked": true
+        },
+        {
+          "address": "0xd0008090",
+          "value": "0x1",
+          "irq_masked": false
+        },
+        {
+          "address": "0x1ac2244",
+          "value": "0x0",
+          "irq_masked": false
+        }
+      ],
+      "subsequent_start": {
+        "register_stores": [],
+        "pending_after": "0x0",
+        "destination_after": "0x1c62c000"
+      },
+      "channel_and_packing_pages_inaccessible_during_stop": true,
+      "module_state_unchanged_by_stop": true,
+      "passed": true
+    },
+    {
+      "case": "repeated_stop",
+      "pending_before_stop": "0x5c62c000",
+      "pending_after_stop": "0x5c62c000",
+      "native_stop_calls": 2,
+      "native_stop_stores": [
+        [
+          {
+            "address": "0xd0008090",
+            "value": "0x80000000",
+            "irq_masked": false
+          }
+        ],
+        [
+          {
+            "address": "0xd0008090",
+            "value": "0x80000000",
+            "irq_masked": false
+          }
+        ]
+      ],
+      "initial_start_stores": [],
+      "subsequent_start": null,
+      "channel_and_packing_pages_inaccessible_during_stop": true,
+      "module_state_unchanged_by_stop": true,
+      "passed": true
+    }
+  ],
+  "full_stop_driver_executed": false,
+  "alternate_raw_branch_executed": false
+}
