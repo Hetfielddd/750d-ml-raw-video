@@ -4,6 +4,27 @@ The firmware's named `lv_raw_dump` entry at source `0xFE308FE4` contains an exis
 
 This supplies another Canon-code reference for the source pointer and size calculation. It does not establish that a complete image exists or that invoking this debug command on a camera is ready for use.
 
+## Original firmware property lookup
+
+A separate dual-record experiment now executes Canon's complete package getter at `0xFE445F4C` and its real aligned-record advance helper at `0xFE44A03A`. The inputs are the identified main-code record and property record 03 from the same 750D 1.1.0 update. The latter is 1,423,024 bytes, SHA-256 `5b10b12e4830d567d3df5c771aab60e92f0d79df119661baaba937d9732e8575`. Both identities are checked before execution. Firmware bytes remain private.
+
+The property record is mapped at its update destination `0xFDCC0000`, and the parser receives its package at record offset 8. Native traversal finds property `0x30039`, returns payload offset `0x98C68` and length `0xEE4` (3,812 bytes), and restores the original stack. Thus the payload starts eight bytes after its entry header, whose length includes those eight bytes. Neighbor-property controls also return their expected locations. Missing property `0x3003A` and missing group `0x7F0000` return native errors `0x80000005` and `0x80000001` without changing either output canary.
+
+The resulting original payload is then supplied at the existing dump experiment's explicit property-service cut. All 55 dump cases pass again with these data. This is a separate parser execution followed by a dump replay; the higher-level property registry at `0xFE446D6A` and filename formatter remain unexecuted. The original synthetic replay is retained unchanged as a branch-selection regression.
+
+| Supplied internal mode | Firmware default width × height | Native count at 14 bits | Native count at 16 bits |
+| --- | --- | --- | --- |
+| 1 | 2096 × 882 | 3,235,176 | 3,697,344 |
+| 3 | 2096 × 524 | 1,922,032 | 2,196,608 |
+| 5 | 2096 × 1208 | 4,430,944 | 5,063,936 |
+| 6 | 2096 × 760 | 2,787,680 | 3,185,920 |
+| 12, 13 | 2320 × 1558 | 6,325,480 | 7,229,120 |
+| 0, 2, 4, 7, 10, 14 | 0 × 0 | 0 | 0 |
+
+These are original firmware defaults indexed by supplied internal mode numbers. They are **not verified recording resolutions**, sensor active areas, packing measurements or a mapping to menu modes. Zero dimensions still reach a zero-byte file-helper request in this path. Actual runtime selection or modification of the property remains unobserved. No pixels are read and no frame ownership is established.
+
+The parser runs with read/execute firmware and property pages, non-executable output/stack pages, restricted code/read/write guards, and a 20,000-instruction/0.5-second bound per lookup. Only the native stack and two output words may be written. The complete five-case lookup and 55-case original-property dump replay are saved in [dual-record evidence](evidence/750d-raw-property.json).
+
 ## Source and mode-specific dimensions
 
 The native prefix calls the real primary context getters `0xFE418752` and `0xFE4187E6`. The supplied manager is initialized and its current index selects a supplied context through the original seven-entry table. The current context's offset 12 selects the dump-mode branch. These are fixture states, not observed camera modes.
@@ -38,6 +59,8 @@ This strengthens `0x26BEC` as Canon's intended RAW-dump source in the reviewed p
 ```sh
 python scripts/probe_750d_raw_dump.py /private/750d-analysis/record-06.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
+python scripts/inspect_750d_raw_property.py /private/750d-analysis/record-06.bin /private/750d-analysis/record-03.bin
+python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 ```
 
 Requires Unicorn 2.1.4 and the private hash-identified 750D 1.1.0 main-code record. The compatible code runs in the Cortex-A9 model, not a complete camera emulator. Code is read/execute, state is read/write without execute permission, and each slice has a 256-instruction/0.5-second limit. Guards reject writes outside the native stack and every physical register read. The camera and SD card are untouched. [Machine-readable evidence](evidence/750d-raw-dump.json).

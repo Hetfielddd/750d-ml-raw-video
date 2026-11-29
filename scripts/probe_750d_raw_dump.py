@@ -17,7 +17,7 @@ GEOMETRY_OFFSETS = {0: 92, 1: 124, 2: 156, 3: 188, 4: 220, 5: 252,
                     6: 284, 7: 316, 10: 408, 12: 440, 13: 344, 14: 472}
 
 
-def probe(data):
+def probe(data, *, geometry_payload=None):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
@@ -59,9 +59,14 @@ def probe(data):
         put(table, current)
         put(current + 12, mode)
         put(evf + 88, source)
-        for profile_mode, offset in GEOMETRY_OFFSETS.items():
-            width, height = 2048 + profile_mode * 8, 720 + profile_mode * 2
-            uc.mem_write(properties + offset, struct.pack('<HH', width, height))
+        if geometry_payload is None:
+            for profile_mode, offset in GEOMETRY_OFFSETS.items():
+                width, height = 2048 + profile_mode * 8, 720 + profile_mode * 2
+                uc.mem_write(properties + offset, struct.pack('<HH', width, height))
+        else:
+            if len(geometry_payload) != 0xee4:
+                raise ValueError('Expected a complete RAW geometry property payload')
+            uc.mem_write(properties, geometry_payload)
         ranges = ((0xfe308fe4, 0xfe309132), (0xfe418752, 0xfe41875e),
                   (0xfe418554, 0xfe41855e), (0xfe4185a0, 0xfe4185a2),
                   (0xfe4187e6, 0xfe4187f0), (0xfe4187fe, 0xfe418808),
@@ -123,7 +128,9 @@ def probe(data):
         # Explicit formatting cut. No filename is manufactured or written.
         target = run(0xfe309056, (0xfe308f9c, stop))
         if mode in GEOMETRY_OFFSETS:
-            width, height = 2048 + mode * 8, 720 + mode * 2
+            width, height = ((2048 + mode * 8, 720 + mode * 2)
+                             if geometry_payload is None else
+                             struct.unpack_from('<HH', geometry_payload, GEOMETRY_OFFSETS[mode]))
             count = width * height * depth // 8
             if target != 0xfe308f9c or [uc.reg_read(reg) for reg in (UC_ARM_REG_R1, UC_ARM_REG_R2)] != [source, count]:
                 raise RuntimeError('Wrong native RAW file-write request')

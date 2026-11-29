@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Executed the original Canon property-package getter on the identified 750D update property record. Five native lookups verify RAW property `0x30039`, neighboring entries and absent-property/group errors. All 55 dump decisions also pass using its original payload rather than synthetic dimensions. These are firmware defaults; live mode selection and pixels remain unverified. [Original property lookup](750d-raw-dump.md#original-firmware-property-lookup).
+
 - Traced the native `lv_raw_dump` source and byte-count decisions in 55 bounded cases. The file-helper source is the same EVF word `0x26BEC` used in RAW preparation, and twelve ordinary modes select dimension pairs from property `0x30039`. Property retrieval/formatting remain explicit cuts and no file writer executes. Disabled-stream/zero-source controls show that the request boundary alone does not qualify a completed frame. [Canon dump investigation](750d-raw-dump.md).
 
 - Compared native address-register priming and one/two RAW packet submissions through complete driver return. The real RAW setter consumes dedicated address/control packets before their pages are made inaccessible. Later start uses its copied pending value; A then B before one start selects B. This qualifies RAW argument consumption for the supplied peer-side path, not asynchronous message lifetime or a completed image lease. [Address handoff](750d-raw-redirection.md#address-handoff-through-the-complete-native-driver).

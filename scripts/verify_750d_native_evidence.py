@@ -55,9 +55,32 @@ def verify(data, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
+    parser.add_argument('--property-record', type=Path,
+                        help='Also replay the dual-record native RAW property lookup')
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
-    print(json.dumps(verify(args.main_record.read_bytes(), root), indent=2))
+    data = args.main_record.read_bytes()
+    report = verify(data, root)
+    if args.property_record:
+        from inspect_750d_raw_property import inspect
+        properties = args.property_record.read_bytes()
+        changed_main, changed_properties = bytearray(data), bytearray(properties)
+        changed_main[0] ^= 1
+        changed_properties[0] ^= 1
+        for code, table in ((b'', properties), (bytes(changed_main), properties),
+                            (data, b''), (data, bytes(changed_properties))):
+            try:
+                inspect(code, table)
+            except ValueError:
+                pass
+            else:
+                raise RuntimeError('RAW property lookup accepted an unidentified input')
+        expected = json.loads((root / 'docs/evidence/750d-raw-property.json').read_text(encoding='utf-8'))
+        if inspect(data, properties) != expected:
+            raise RuntimeError('RAW property lookup differs from saved evidence')
+        report['raw_property'] = {'evidence_matches': True,
+                                  'both_record_length_and_hash_rejections': True}
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == '__main__':

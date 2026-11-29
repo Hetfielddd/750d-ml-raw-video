@@ -6,6 +6,8 @@ Research into adding RAW video recording to Magic Lantern on the Canon EOS 750D 
 
 ## Current progress
 
+- Canon's native package getter now locates the original RAW geometry property in the identified 750D update. Five lookup controls and 55 dump replays replace synthetic geometry with firmware defaults, while live mode selection and actual pixels remain unverified. [Original property lookup](docs/750d-raw-dump.md#original-firmware-property-lookup).
+
 - Canon's existing `lv_raw_dump` path now provides a native source/size reference. PC checks trace its source to EVF word `0x26BEC` and mode-dependent property dimensions, stopping before file writing. Disabled-stream and zero-source controls still prepare a request, so this does not establish frame readiness. [Canon dump investigation](docs/750d-raw-dump.md).
 - Three complete driver runs compare early register programming with the real RAW parameter setter. Setter packets can become inaccessible after consumption while the driver still reaches its normal return. Two submissions before one start select only the last address. Frame completion and pixel ownership remain open. [Address handoff](docs/750d-raw-redirection.md#address-handoff-through-the-complete-native-driver).
 - Five PC cases now execute the reviewed non-alternate driver from entry through its actual return, including processing start and the final helper. Native code restores the stack and returns zero for supplied states with extra processing disabled. Pixel transfer and physical completion remain unverified. [Complete driver return](docs/750d-processing-start.md).
