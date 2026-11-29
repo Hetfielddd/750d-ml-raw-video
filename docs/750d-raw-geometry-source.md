@@ -90,6 +90,27 @@ Only the reviewed callback stack, copied property block, exact upstream paramete
 
 [Four-case movie-property evidence](evidence/750d-raw-movie-geometry.json) contains derived metadata only. The earlier synthetic, direct-profile, alternate-profile and history-publication reports remain unchanged. This verifies the tested software path from supplied video-mode property to geometry branch selection. It does not qualify the processing dimensions as sensor RAW dimensions, infer pixel packing from control values, prove frame completion or enable camera bindings.
 
+## Native selection and deselection of the movie row
+
+The `--select-movie-row` variant removes the previous row-2 selection fixture. The upstream object starts with selection index zero. After the checked movie-parameter property case has populated row 2, a separate supplied `0x80030037` property with value one enters the actual callback at `0xFE3C6E2A`. Its native ID dispatch reaches `0xFE3C8F2C`; firmware diagnostics label this case `PROP_FIXED_MOVIE`.
+
+The case stores the new fixed-movie state at owner+3892 and sets owner+656 to two. It then calls the original view selector `0xFE3C67FE`, passing the prior view type. With the checked initial states, the selector writes **two to owner+652**, selects the movie parameter row and copies owner+664 into that row's +48 field. It also updates its view-selection bookkeeping. The source publication reads the selection index left by this native call; the host does not rewrite the index between selection, source publication, history commit and geometry consumption.
+
+All four movie-property scenarios from the preceding section are replayed through this path. They keep their existing geometry results, including the direct-extraction case. After the actual publisher has returned, a second `0x80030037` message with value zero restores view type zero and row index zero through the same native selector. The test checks that:
+
+- Enable value one produces view type two and row two from initial row zero.
+- Disable value zero produces view type zero and row zero.
+- The 60-byte movie row, the committed 4,144-byte history snapshot and published geometry remain unchanged by deselection.
+- A further call to the original history getter still retrieves the saved context for software key seven, with its stack restored.
+
+This is a parameter-history contract. The saved context contains processing state; it is not a validated RAW image buffer. Its persistence across deselection does not establish sensor DMA completion, cache visibility or an image-buffer lease.
+
+The property callback is again bounded before its remaining diagnostics/notifications and acknowledgment. The first diagnostic cut is `0xFE3C8F40`, resumed at `0xFE3C8F44`. Within the called view selector, its diagnostic cut is `0xFE3C681A`, resumed at `0xFE3C681E`. Both continuations replace R0 themselves; no diagnostic return values are supplied. The selector executes its checked branch and returns through its original return instruction to the original callback at `0xFE3C8F86`. The callback's 224-byte frame is retained at that boundary, while the nested selector frame has been removed. The callback itself is not claimed to return. The separate history getter after deselection uses its normal fixture stack.
+
+Extra writes during these calls are restricted to exact reviewed owner words and a 320-byte stack allowance covering both native frames. In particular, the test does not grant general writes to the source object or replace the view-selection helper. The owner begins with +152 zero, which bypasses its later task-notification branch, and +4828 zero, which takes the row-2 branch instead of its special row-6 route. Other consumed owner/manager state remains supplied. The active property values are supplied messages, not observed transitions from this camera's controls. Native property production, asynchronous dispatch, source-object allocation, other view transitions and the notification branches remain unverified.
+
+[Native view-selection evidence](evidence/750d-raw-view-selection.json) records four connected enable/geometry/disable/history-read cases. The dual-record verifier checks this report, rejects unidentified records and rejects enabling this variant without the movie-property stage. Earlier reports remain unchanged. This closes the manual movie-row selection assumption **for the tested software path**, while live sensor interpretation and the completed-frame/copy contract remain open.
+
 ## Producer and field provenance
 
 In the reviewed EVF handler, source `0xFE2B914A` prepares a call to `0xFE2CE954` with destination `owner + 104`, requested route zero, and a frame/history key. The preceding handler code is outside this experiment. Firmware strings identify the producer as `HIST_GetHistogram2Parm`; that name describes Canon's function, not a new claim that its notification supplies a completed RAW image.
@@ -133,6 +154,7 @@ python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-0
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry --publish-history
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry --publish-history --movie-property
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry --publish-history --movie-property --select-movie-row
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 ```

@@ -20,7 +20,7 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 
 
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
-          movie_property=False):
+          movie_property=False, select_movie_row=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -32,6 +32,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('History publication requires the original alternate-geometry replay')
     if movie_property and not publish_history:
         raise ValueError('Movie property requires native history publication')
+    if select_movie_row and not movie_property:
+        raise ValueError('Movie row selection requires the movie-property replay')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -140,7 +142,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             source_row = source_owner + 172 + 60 * source_slot
             uc.mem_write(source_owner + 172, b'\xdb' * 480)
             uc.mem_write(source_row, bytes(60))
-            put(source_owner + 652, source_slot)
+            put(source_owner + 652, 0 if select_movie_row else source_slot)
             if not movie_property:
                 put(source_row + 8, mode)
                 put(source_row + 32, 99)
@@ -198,6 +200,11 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         if movie_property:
             ranges += ((0xfe3c6e2a, 0xfe3c6e50), (0xfe3c6ee8, 0xfe3c6f30),
                        (0xfe3c8532, 0xfe3c8776), (0xfe3c8872, 0xfe3c88b0))
+        if select_movie_row:
+            ranges += ((0xfe3c6fc2, 0xfe3c6fda), (0xfe3c6ffa, 0xfe3c7012),
+                       (0xfe3c70ae, 0xfe3c70dc), (0xfe3c7134, 0xfe3c714a),
+                       (0xfe3c8f2c, 0xfe3c8f86), (0xfe3c67fe, 0xfe3c68ce),
+                       (0xfe3c68ee, 0xfe3c6900))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
         history_reads = set()
@@ -206,6 +213,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         setting_parameters = False
         publishing_history = False
         setting_movie = False
+        selecting_view = False
 
         def code_guard(emulator, address, size, _):
             if address == 0xfe446d6a:
@@ -234,6 +242,12 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if selecting_view:
+                if stack - 320 <= address < address + size <= stack:
+                    return
+                if size == 4 and address - source_owner in (
+                        220, 264, 340, 384, 652, 656, 660, 1616, 2128, 3892, 3924):
+                    return
             if setting_movie:
                 if 0x44d10 <= address < address + size <= 0x44d30:
                     return
@@ -302,6 +316,39 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
 
         history_result = None
         movie_result = None
+        view_transitions = []
+
+        def select_view(value):
+            nonlocal selecting_view
+            # A separate supplied property message; retain all owner state
+            # produced by the preceding native property callbacks.
+            put(0x106000, 0x80030037)
+            put(0x106004, 0x105100)
+            put(0x106008, 4)
+            put(0x105100, value)
+            selecting_view = True
+            uc.reg_write(UC_ARM_REG_R0, source_owner)
+            uc.reg_write(UC_ARM_REG_R1, 0x106000)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            run(0xfe3c6e2a, 0xfe3c8f40)
+            # Both diagnostic continuations replace R0 themselves. Keep
+            # the actual callback/helper frames; supply no return values.
+            run(0xfe3c8f44, 0xfe3c681a)
+            run(0xfe3c681e, 0xfe3c8f86)
+            selecting_view = False
+            expected_slot = 2 if value else 0
+            if (words(source_owner + 652, 1) != [expected_slot]
+                    or words(source_owner + 656, 1) != [expected_slot]
+                    or words(source_owner + 1616, 1) != [expected_slot]
+                    or words(source_owner + 3892, 1) != [value]
+                    or uc.reg_read(UC_ARM_REG_SP) != stack - 224):
+                raise RuntimeError('Wrong native fixed-movie/view-row transition')
+            view_transitions.append({'supplied_property_id': '0x80030037',
+                                     'supplied_property_value': value,
+                                     'native_selected_row': expected_slot,
+                                     'native_view_type': words(source_owner + 656, 1)[0],
+                                     'helper_returned_to_original_callback': True,
+                                     'callback_return_executed': False})
         uses_alternative = alternate_geometry and not (movie_property and first == 14)
         if movie_property:
             setting_movie = True
@@ -332,6 +379,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             # The callback is deliberately bounded before its remaining
             # notifications/cleanup. Enter the separate publication stage
             # on the original fixture stack; do not manufacture a return.
+        if select_movie_row:
+            select_view(1)
         if publish_history:
             publishing_history = True
             uc.reg_write(UC_ARM_REG_R4, source_owner)
@@ -453,6 +502,24 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 raise RuntimeError('Wrong movie-derived HIST class selector')
             movie_result['native_hist_class_selector'] = hist_class
             results[-1]['native_movie_property'] = movie_result
+        if select_movie_row:
+            selected_row_snapshot = bytes(uc.mem_read(source_row, 60))
+            committed_snapshot = bytes(uc.mem_read(context, 4144))
+            select_view(0)
+            if (bytes(uc.mem_read(source_row, 60)) != selected_row_snapshot
+                    or bytes(uc.mem_read(context, 4144)) != committed_snapshot
+                    or words(published + 0x74 + 124, 8) != published_fields):
+                raise RuntimeError('View disable changed the movie row or committed history')
+            uc.reg_write(UC_ARM_REG_R0, 7)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_LR, stop | 1)
+            run(0xfe418808, stop)
+            if (uc.reg_read(UC_ARM_REG_R0) != context
+                    or uc.reg_read(UC_ARM_REG_SP) != stack):
+                raise RuntimeError('Native history getter lost the saved context after view disable')
+            results[-1]['native_view_transitions'] = view_transitions
+            results[-1]['view_disable_preserved_committed_context'] = True
+            results[-1]['native_history_getter_after_view_disable'] = True
     report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
             'scalar_cpu_model': 'Cortex-A15 (integer division support; not a camera emulator)',
             'producer': '0xfe2ce954', 'geometry_provider': '0xfe2ce600',
@@ -507,6 +574,16 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'property_messages_supplied_not_camera_observations': True,
                        'profile_extractor': 'case-dependent; see profile_extractors_executed',
                        'profile_extractors_executed': ['0xfe479d3c', '0xfe3161e0']})
+    if select_movie_row:
+        report.update({'native_view_selector': '0xfe3c67fe',
+                       'native_fixed_movie_case': '0xfe3c8f2c',
+                       'upstream_movie_row_selection_supplied': False,
+                       'initial_source_row_supplied': 0,
+                       'view_selector_logger_cut_resume': ['0xfe3c681a', '0xfe3c681e'],
+                       'fixed_movie_logger_cut_resume': ['0xfe3c8f40', '0xfe3c8f44'],
+                       'supplied_owner_state_152': 0,
+                       'supplied_owner_state_4828': 0,
+                       'live_property_delivery_validated': False})
     return report
 
 
@@ -517,12 +594,14 @@ def main():
     parser.add_argument('--alternate-geometry', action='store_true')
     parser.add_argument('--publish-history', action='store_true')
     parser.add_argument('--movie-property', action='store_true')
+    parser.add_argument('--select-movie-row', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
                            alternate_geometry=args.alternate_geometry,
                            publish_history=args.publish_history,
-                           movie_property=args.movie_property), indent=2))
+                           movie_property=args.movie_property,
+                           select_movie_row=args.select_movie_row), indent=2))
 
 
 if __name__ == '__main__':

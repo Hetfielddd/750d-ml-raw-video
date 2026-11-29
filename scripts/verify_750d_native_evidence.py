@@ -85,6 +85,13 @@ def main():
             pass
         else:
             raise RuntimeError('Movie property accepted a missing history-publication stage')
+        try:
+            geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                  publish_history=True, select_movie_row=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Movie row selection accepted a missing movie-property stage')
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
@@ -101,7 +108,12 @@ def main():
                               lambda: geometry_source_probe(code, property_record=table,
                                                             alternate_geometry=True,
                                                             publish_history=True,
-                                                            movie_property=True)):
+                                                            movie_property=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True)):
                 try:
                     operation()
                 except ValueError:
@@ -134,6 +146,13 @@ def main():
                                  publish_history=True, movie_property=True) != expected_movie:
             raise RuntimeError('Native movie-property geometry replay differs from saved evidence')
         report['raw_movie_geometry'] = {'evidence_matches': True,
+                                       'both_record_length_and_hash_rejections': True}
+        expected_view = json.loads((root / 'docs/evidence/750d-raw-view-selection.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True,
+                                 select_movie_row=True) != expected_view:
+            raise RuntimeError('Native view selection replay differs from saved evidence')
+        report['raw_view_selection'] = {'evidence_matches': True,
                                        'both_record_length_and_hash_rejections': True}
     print(json.dumps(report, indent=2))
 
