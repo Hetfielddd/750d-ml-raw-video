@@ -67,6 +67,29 @@ The 6-to-0 wrap and the native full-history flag transition at 5-to-6 are checke
 
 The upstream row/index, temporary data outside the 60-byte publication, initial ring pointers/counters, registry, route classifier and bank selector remain supplied. The source slice starts inside a larger publisher: that entire publisher, source-object initialization, asynchronous scheduling and real mode changes are not executed. The complete commit takes its temporary-state copy path; its alternate previous-history merge path is not covered. **A software history key is not evidence of RAW DMA completion, sensor-frame identity or a safe buffer lease.** This work connects software parameter publication and consumption; sensor image content and live mode interpretation remain open.
 
+## Movie property to branch selection
+
+The `--movie-property` replay removes the direct assignment of the selected row's internal mode, classification input and geometry-branch flag. It enters the actual property callback at `0xFE3C6E2A` with a supplied `0x80000039` message, executes its native property-ID dispatch into `0xFE3C8532`, and follows the reviewed movie-parameter case through `0xFE3C88B0`. The resulting row feeds the source publication, complete history commit, native HIST setter and geometry producer/publisher from the previous experiments.
+
+The pinned ML baseline independently identifies `0x80000039` as `PROP_VIDEO_MODE`. Its shared DIGIC6/7/8/X property handler reads word 0 as the crop selector, word 1 as resolution code and word 2 as rate×100. See the pinned [property definition](https://github.com/reticulatedpines/magiclantern_simplified/blob/142472e95054d73640f50789ac0fd66325499d82/src/property.h#L461) and [property consumer](https://github.com/reticulatedpines/magiclantern_simplified/blob/142472e95054d73640f50789ac0fd66325499d82/src/propvalues.c#L218). Resolution codes 0/1/2 are described by ML's consumer as 1080/720/480. Those labels identify the supplied property schema, not the dimensions of a RAW recording or evidence that every supplied combination is exposed by this 750D.
+
+The Canon case copies all eight supplied words into its original 32-byte state at `0x44D10`. It derives a rate index at upstream owner+296, an internal geometry mode at +300, a resolution-dependent field at +304 and a classification input at +324. At `0xFE3C889E`, its original comparison against property word 0 equal to 14 writes one to owner+344; other tested values write zero. With source row 2 selected, owner+344 is row+52 and reaches history-context+56. Therefore the branch flag is now native output of the property case, rather than a fixture.
+
+| Supplied property words 0, 1, 2 | Native rate index | Native context mode | Context classification input | Native HIST selector / profile class | Branch | Published width × height; packing, format |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0, 0, 2500 | 3 | 5 | 6 | 7 / 3 | Alternative | 1600 × 1062; 196, 29 |
+| 0, 1, 5000 | 1 | 6 | 6 | 7 / 3 | Alternative | 1600 × 638; 200, 80 |
+| 0, 2, 2500 | 3 | 1 | 5 | 2 / 2 | Alternative | 1600 × 638; 200, 80 |
+| 14, 0, 2500 | 1 | 5 | 6 | 7 / unused | Direct | 1028 × 636; 126, 18 |
+
+Property selector 14 is a checked numeric branch input; its user-facing meaning and availability are not established. The alternative cases now use native classification inputs 6 and 5 instead of the earlier artificial default selector 99. The actual HIST setter maps those inputs to selectors 7 and 2, and native classifier `0xFE4249F2` maps those to profile classes 3 and 2. Exact profile read provenance is checked at 182/190 or 180/188, followed by the selected table entry. The direct case reads only the four direct-profile fields at 168/170/172/174 and does not read the alternative lookup index.
+
+The callback is explicitly bounded. It stops before the diagnostic call at `0xFE3C8758` and resumes at `0xFE3C875C` with its actual 224-byte frame and preserved registers. The continuation sets every scalar call argument itself, so no diagnostic return value is manufactured. Execution stops again at `0xFE3C88B0` before the remaining notifications, diagnostics and cleanup. The separate source-publication stage uses its normal fixture stack; the property callback is not claimed to have returned. No notification or property-acknowledgment service is substituted.
+
+Only the reviewed callback stack, copied property block, exact upstream parameter words, temporary-context word +2412 and copy-in-progress counter may be written during this stage. The native property gate at `0x26C54+24` is supplied zero; value one bypasses its body. Source selection is supplied as row 2, owner+656 is supplied zero, property word 4 is zero, and untouched row fields and other consumed temporary state are supplied zero. The native callback does not construct the entire source object. Asynchronous delivery, other property messages, live camera settings, branches that invoke additional mode-adjustment helpers and the complete callback return remain outside the experiment.
+
+[Four-case movie-property evidence](evidence/750d-raw-movie-geometry.json) contains derived metadata only. The earlier synthetic, direct-profile, alternate-profile and history-publication reports remain unchanged. This verifies the tested software path from supplied video-mode property to geometry branch selection. It does not qualify the processing dimensions as sensor RAW dimensions, infer pixel packing from control values, prove frame completion or enable camera bindings.
+
 ## Producer and field provenance
 
 In the reviewed EVF handler, source `0xFE2B914A` prepares a call to `0xFE2CE954` with destination `owner + 104`, requested route zero, and a frame/history key. The preceding handler code is outside this experiment. Firmware strings identify the producer as `HIST_GetHistogram2Parm`; that name describes Canon's function, not a new claim that its notification supplies a completed RAW image.
@@ -109,6 +132,7 @@ python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-0
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry --publish-history
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry --publish-history --movie-property
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 ```

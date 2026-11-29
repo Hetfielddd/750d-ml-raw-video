@@ -78,6 +78,13 @@ def main():
             pass
         else:
             raise RuntimeError('History publication accepted an unsupported replay mode')
+        try:
+            geometry_source_probe(data, property_record=properties,
+                                  alternate_geometry=True, movie_property=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Movie property accepted a missing history-publication stage')
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
@@ -90,7 +97,11 @@ def main():
                                                             alternate_geometry=True),
                               lambda: geometry_source_probe(code, property_record=table,
                                                             alternate_geometry=True,
-                                                            publish_history=True)):
+                                                            publish_history=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True)):
                 try:
                     operation()
                 except ValueError:
@@ -118,6 +129,12 @@ def main():
             raise RuntimeError('Native history geometry replay differs from saved evidence')
         report['raw_history_geometry'] = {'evidence_matches': True,
                                          'both_record_length_and_hash_rejections': True}
+        expected_movie = json.loads((root / 'docs/evidence/750d-raw-movie-geometry.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True) != expected_movie:
+            raise RuntimeError('Native movie-property geometry replay differs from saved evidence')
+        report['raw_movie_geometry'] = {'evidence_matches': True,
+                                       'both_record_length_and_hash_rejections': True}
     print(json.dumps(report, indent=2))
 
 

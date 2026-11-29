@@ -19,7 +19,8 @@ from decrypt_750d_fir import MAIN_SHA256
 from probe_750d_raw_dump import PROPERTY_SHA256
 
 
-def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False):
+def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
+          movie_property=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -29,6 +30,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Alternate geometry requires the identified property record')
     if publish_history and not alternate_geometry:
         raise ValueError('History publication requires the original alternate-geometry replay')
+    if movie_property and not publish_history:
+        raise ValueError('Movie property requires native history publication')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -64,6 +67,13 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                                     (3, 1, (1600, 354, 200, 43)),
                                     (5, 0, (1600, 1062, 196, 29)),
                                     (6, 1, (1600, 638, 200, 80))))
+        if movie_property:
+            definitions = (
+                ('movie_resolution_0_rate_2500', 5, 0, 0, (1600, 1062, 196, 29)),
+                ('movie_resolution_1_rate_5000', 6, 0, 1, (1600, 638, 200, 80)),
+                ('movie_resolution_2_rate_2500', 1, 0, 0, (1600, 638, 200, 80)),
+                ('movie_selector_14_direct', 5, 0, 1, fields),
+            )
     results = []
     for name, mode, requested_route, bank, fields in definitions:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
@@ -81,6 +91,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         uc.mem_map(stop, 4096, UC_PROT_READ | UC_PROT_EXEC)
         if publish_history:
             uc.mem_map(0x42000, 4096, UC_PROT_READ | UC_PROT_WRITE)
+        if movie_property:
+            uc.mem_map(0x44000, 4096, UC_PROT_READ | UC_PROT_WRITE)
         if property_record is not None:
             uc.mem_map(0xfdcc0000, (len(property_record) + 4095) & ~4095, UC_PROT_READ)
             uc.mem_write(0xfdcc0000, property_record)
@@ -122,15 +134,29 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             # Supply the upstream object's selected 60-byte parameter row,
             # not the history context consumed by HIST.
             source_owner = 0x107000
-            source_slot = {1: 0, 3: 3, 5: 5, 6: 7}[mode]
+            source_slot = 2 if movie_property else {1: 0, 3: 3, 5: 5, 6: 7}[mode]
             initial_index = {1: 0, 3: 5, 5: 6, 6: 2}[mode]
             next_index = (initial_index + 1) % 7
             source_row = source_owner + 172 + 60 * source_slot
             uc.mem_write(source_owner + 172, b'\xdb' * 480)
             uc.mem_write(source_row, bytes(60))
             put(source_owner + 652, source_slot)
-            put(source_row + 8, mode)
-            put(source_row + 32, 99)
+            if not movie_property:
+                put(source_row + 8, mode)
+                put(source_row + 32, 99)
+            else:
+                first, resolution, rate = {
+                    'movie_resolution_0_rate_2500': (0, 0, 2500),
+                    'movie_resolution_1_rate_5000': (0, 1, 5000),
+                    'movie_resolution_2_rate_2500': (0, 2, 2500),
+                    'movie_selector_14_direct': (14, 0, 2500),
+                }[name]
+                movie_words = [first, resolution, rate, 0, 0, 0, 0, 0]
+                uc.mem_write(0x105000, struct.pack('<8I', *movie_words))
+                put(0x106000, 0x80000039)
+                put(0x106004, 0x105000)
+                put(0x106008, 32)
+                put(0x26c54 + 24, 0)  # One bypasses the native callback body.
             put(0x4250c, 7)
             put(0x26a8c, 1)  # Sequence increment enabled.
             for offset in (12, 28, 36):
@@ -169,6 +195,9 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe417f8a, 0xfe417fc2), (0xfe417ffc, 0xfe418022),
                        (0xfe417f54, 0xfe417f6c), (0xfe419224, 0xfe41923a),
                        (0xfe3ce0cc, 0xfe3ce0d0), (0xfe3cda6c, 0xfe3cda74))
+        if movie_property:
+            ranges += ((0xfe3c6e2a, 0xfe3c6e50), (0xfe3c6ee8, 0xfe3c6f30),
+                       (0xfe3c8532, 0xfe3c8776), (0xfe3c8872, 0xfe3c88b0))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
         history_reads = set()
@@ -176,6 +205,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         initializing = False
         setting_parameters = False
         publishing_history = False
+        setting_movie = False
 
         def code_guard(emulator, address, size, _):
             if address == 0xfe446d6a:
@@ -204,6 +234,13 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if setting_movie:
+                if 0x44d10 <= address < address + size <= 0x44d30:
+                    return
+                if size == 4 and (address - source_owner in
+                        (296, 300, 304, 316, 324, 336, 344, 1648)
+                        or address in (0x4250c + 2412, 0x26a8c + 20)):
+                    return
             if publishing_history:
                 if any(lo <= address < address + size <= hi for lo, hi in (
                         (context, context + 4144), (0x4250c, 0x4254c),
@@ -264,6 +301,37 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             uc.mem_write(stack - 256, b'\xa5' * 256)
 
         history_result = None
+        movie_result = None
+        uses_alternative = alternate_geometry and not (movie_property and first == 14)
+        if movie_property:
+            setting_movie = True
+            uc.reg_write(UC_ARM_REG_R0, source_owner)
+            uc.reg_write(UC_ARM_REG_R1, 0x106000)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            run(0xfe3c6e2a, 0xfe3c8758)
+            # Logger cut: continuation sets every scalar argument itself.
+            # Preserve the actual 224-byte callback frame until the next cut.
+            run(0xfe3c875c, 0xfe3c88b0)
+            setting_movie = False
+            expected_mode_words = [mode, {0: 0, 1: 1, 2: 2}[resolution]]
+            direct = int(first == 14)
+            if (words(source_owner + 300, 2) != expected_mode_words
+                    or words(source_owner + 296, 1) != [1 if rate == 5000 or first == 14 else 3]
+                    or words(source_owner + 344, 1) != [direct]
+                    or words(source_owner + 324, 1) != [5 if resolution == 2 else 6]
+                    or words(0x44d10, 8) != movie_words
+                    or uc.reg_read(UC_ARM_REG_SP) != stack - 224):
+                raise RuntimeError('Wrong native movie-property transformation or callback frame')
+            movie_result = {'supplied_property_id': hex(0x80000039),
+                            'supplied_property_words': movie_words,
+                            'native_internal_mode': mode, 'native_direct_branch': direct,
+                            'native_rate_index': words(source_owner + 296, 1)[0],
+                            'native_classification_input': words(source_owner + 324, 1)[0],
+                            'callback_frame_bytes_at_cut': 224,
+                            'callback_return_executed': False}
+            # The callback is deliberately bounded before its remaining
+            # notifications/cleanup. Enter the separate publication stage
+            # on the original fixture stack; do not manufacture a return.
         if publish_history:
             publishing_history = True
             uc.reg_write(UC_ARM_REG_R4, source_owner)
@@ -332,16 +400,22 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 or uc.reg_read(UC_ARM_REG_R4) != caller):
             raise RuntimeError(f'{name}: wrong native producer output {produced}/{expected}')
         expected_reads = [168, 170, 172, 174] if admitted else []
-        if alternate_geometry:
+        if uses_alternative:
             index = {1: 0, 3: 3, 5: 1, 6: 0}[mode]
-            expected_reads = [176, 184, 92 + index * 8, 96 + index * 8]
+            profile_class = (2 if resolution == 2 else 3) if movie_property else 0
+            expected_reads = [176 + 2 * profile_class, 184 + 2 * profile_class,
+                              92 + index * 8, 96 + index * 8]
             offset = 88 + mode * 32
             row = {1: 1, 3: 11, 5: 0, 6: 1}[mode]
             if (selection_reads != [[offset, 2], [offset + 2, 2]]
                     or lut_reads != [[1796 + row * 2, 2]]):
                 raise RuntimeError('Wrong original selection-table read provenance')
+        elif movie_property:
+            offset = 88 + mode * 32
+            if selection_reads != [[offset, 2], [offset + 2, 2]] or lut_reads:
+                raise RuntimeError('Direct movie branch unexpectedly consumed the alternative LUT')
         if field_reads != expected_reads:
-            raise RuntimeError('Wrong profile read provenance')
+            raise RuntimeError(f'{name}: wrong profile read provenance {field_reads}/{expected_reads}')
         # Actual caller continuation selects or bypasses the RAW field copy.
         uc.reg_write(UC_ARM_REG_R8, 0)
         run(0xfe2b9154, 0xfe2b92ae)
@@ -373,6 +447,12 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 raise RuntimeError('HIST did not consume the natively published context fields')
             results[-1]['native_history_publication'] = history_result
             results[-1]['native_history_context_offsets_read'] = sorted(history_reads)
+        if movie_property:
+            hist_class = words(hist + 128, 1)[0]
+            if hist_class != (2 if resolution == 2 else 7):
+                raise RuntimeError('Wrong movie-derived HIST class selector')
+            movie_result['native_hist_class_selector'] = hist_class
+            results[-1]['native_movie_property'] = movie_result
     report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
             'scalar_cpu_model': 'Cortex-A15 (integer division support; not a camera emulator)',
             'producer': '0xfe2ce954', 'geometry_provider': '0xfe2ce600',
@@ -413,6 +493,20 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'registry_and_initial_history_manager_state_supplied': True,
                        'entire_upstream_source_publisher_executed': False,
                        'sensor_frame_identity_validated': False})
+    if movie_property:
+        report.pop('supplied_context_fields')
+        report.update({'native_movie_property_dispatch_entry': '0xfe3c6e2a',
+                       'native_movie_property_case': '0xfe3c8532',
+                       'native_movie_property_stop': '0xfe3c88b0',
+                       'movie_property_logger_cut': '0xfe3c8758',
+                       'movie_property_logger_resume': '0xfe3c875c',
+                       'upstream_parameter_row_supplied': False,
+                       'unmodified_upstream_row_fields_zero_supplied': True,
+                       'upstream_movie_row_selection_supplied': True,
+                       'supplied_callback_gate': 0, 'supplied_owner_state_656': 0,
+                       'property_messages_supplied_not_camera_observations': True,
+                       'profile_extractor': 'case-dependent; see profile_extractors_executed',
+                       'profile_extractors_executed': ['0xfe479d3c', '0xfe3161e0']})
     return report
 
 
@@ -422,11 +516,13 @@ def main():
     parser.add_argument('--property-record', type=Path)
     parser.add_argument('--alternate-geometry', action='store_true')
     parser.add_argument('--publish-history', action='store_true')
+    parser.add_argument('--movie-property', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
                            alternate_geometry=args.alternate_geometry,
-                           publish_history=args.publish_history), indent=2))
+                           publish_history=args.publish_history,
+                           movie_property=args.movie_property), indent=2))
 
 
 if __name__ == '__main__':
