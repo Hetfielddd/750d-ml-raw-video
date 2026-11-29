@@ -63,18 +63,21 @@ def main():
     report = verify(data, root)
     if args.property_record:
         from inspect_750d_raw_property import inspect
+        from probe_750d_raw_dump import probe as dump_probe
         properties = args.property_record.read_bytes()
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
         for code, table in ((b'', properties), (bytes(changed_main), properties),
                             (data, b''), (data, bytes(changed_properties))):
-            try:
-                inspect(code, table)
-            except ValueError:
-                pass
-            else:
-                raise RuntimeError('RAW property lookup accepted an unidentified input')
+            for operation in (lambda: inspect(code, table),
+                              lambda: dump_probe(code, property_record=table)):
+                try:
+                    operation()
+                except ValueError:
+                    pass
+                else:
+                    raise RuntimeError('RAW property lookup accepted an unidentified input')
         expected = json.loads((root / 'docs/evidence/750d-raw-property.json').read_text(encoding='utf-8'))
         if inspect(data, properties) != expected:
             raise RuntimeError('RAW property lookup differs from saved evidence')
