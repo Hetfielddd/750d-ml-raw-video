@@ -6,6 +6,8 @@ Input is the exact 750D 1.1.0 main-code record, SHA-256 `3e9839972e28d659275ce27
 
 ## Field route
 
+The [native field-producer experiment](750d-raw-geometry-source.md) now traces these owner fields back through `HIST_GetHistogram2Parm` and its actual signed-profile extractor, with declared profile/history fixtures and an explicit logger cut. The original-property-to-profile link remains open.
+
 The handler labeled `evfSetParamInterrupt` receives a dynamic caller structure in R0 and holds it in R4. Its slice `0xFE2B9280..0xFE2B92AE` copies caller offsets 108..136 into its stack block. The surrounding handler chooses this branch conditionally; the experiment enters it directly with supplied state.
 
 For the reviewed RAW geometry fields:

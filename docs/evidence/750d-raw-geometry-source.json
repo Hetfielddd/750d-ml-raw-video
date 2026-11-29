@@ -1,0 +1,207 @@
+{
+  "passed": true,
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "cases": [
+    {
+      "case": "profile_14_bit",
+      "supplied_context_mode": 1,
+      "requested_route": 0,
+      "supplied_bank": 0,
+      "supplied_signed_profile_fields": [
+        2096,
+        882,
+        34,
+        0
+      ],
+      "profile_offsets_read": [
+        168,
+        170,
+        172,
+        174
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        34,
+        0,
+        2096,
+        882,
+        1543503872,
+        1545601024,
+        1547698176,
+        1549795328
+      ],
+      "published_u32_words": [
+        34,
+        0,
+        2096,
+        882,
+        1543503872,
+        1545601024,
+        1547698176,
+        1549795328
+      ]
+    },
+    {
+      "case": "profile_16_bit_bank_1",
+      "supplied_context_mode": 3,
+      "requested_route": 0,
+      "supplied_bank": 1,
+      "supplied_signed_profile_fields": [
+        2096,
+        524,
+        34,
+        1
+      ],
+      "profile_offsets_read": [
+        168,
+        170,
+        172,
+        174
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        34,
+        1,
+        2096,
+        524,
+        1544552448,
+        1546649600,
+        1548746752,
+        1550843904
+      ],
+      "published_u32_words": [
+        34,
+        1,
+        2096,
+        524,
+        1544552448,
+        1546649600,
+        1548746752,
+        1550843904
+      ]
+    },
+    {
+      "case": "mode_13_not_admitted",
+      "supplied_context_mode": 13,
+      "requested_route": 0,
+      "supplied_bank": 0,
+      "supplied_signed_profile_fields": [
+        2320,
+        1558,
+        34,
+        0
+      ],
+      "profile_offsets_read": [],
+      "native_admitted": false,
+      "produced_u32_words": [
+        0,
+        2779096485,
+        2779096485,
+        2779096485,
+        2779096485,
+        3435973836,
+        3435973836,
+        3435973836,
+        3435973836
+      ],
+      "published_u32_words": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "requested_route_mismatch",
+      "supplied_context_mode": 1,
+      "requested_route": 1,
+      "supplied_bank": 0,
+      "supplied_signed_profile_fields": [
+        2096,
+        882,
+        34,
+        0
+      ],
+      "profile_offsets_read": [],
+      "native_admitted": false,
+      "produced_u32_words": [
+        0,
+        3435973836,
+        3435973836,
+        3435973836,
+        3435973836,
+        3435973836,
+        3435973836,
+        3435973836,
+        3435973836
+      ],
+      "published_u32_words": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case": "negative_profile_width",
+      "supplied_context_mode": 1,
+      "requested_route": 0,
+      "supplied_bank": 0,
+      "supplied_signed_profile_fields": [
+        -1,
+        882,
+        34,
+        0
+      ],
+      "profile_offsets_read": [
+        168,
+        170,
+        172,
+        174
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        34,
+        0,
+        4294967295,
+        882,
+        1543503872,
+        1545601024,
+        1547698176,
+        1549795328
+      ],
+      "published_u32_words": [
+        34,
+        0,
+        4294967295,
+        882,
+        1543503872,
+        1545601024,
+        1547698176,
+        1549795328
+      ]
+    }
+  ],
+  "scalar_cpu_model": "Cortex-A15 (integer division support; not a camera emulator)",
+  "producer": "0xfe2ce954",
+  "geometry_provider": "0xfe2ce600",
+  "profile_extractor": "0xfe3161e0",
+  "logger_executed": false,
+  "logger_cut": true,
+  "profile_and_history_state_supplied": true,
+  "original_property_to_profile_binding_validated": false,
+  "mode_12_special_branch_executed": false,
+  "pixels_or_lease_validated": false,
+  "camera_binding_enabled": false
+}
