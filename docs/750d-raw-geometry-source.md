@@ -1,6 +1,27 @@
 # Native source of the EVF RAW geometry fields
 
-The earlier [RAW geometry experiment](750d-raw-geometry.md) supplied the dynamic EVF object's format and dimensions at offsets 108–120. A new PC experiment identifies and executes the native producer that fills those fields, then follows its actual caller continuation and parameter publisher. The processing profile and history state remain fixtures. No original-property-to-profile binding, live camera mode or image is established.
+The earlier [RAW geometry experiment](750d-raw-geometry.md) supplied the dynamic EVF object's format and dimensions at offsets 108–120. A PC experiment identifies and executes the native producer that fills those fields, then follows its actual caller continuation and parameter publisher. Its original five-case regression supplies a profile. An additional dual-record experiment now obtains the profile from the original update through Canon's native property service. History/registry state remain fixtures; no live camera mode or image is established.
+
+## Original HIST profile property
+
+The relevant HIST initialization slice is `0xFE2CE1C2`–`0xFE2CE1F6`. It requests four properties through the actual service `0xFE446D6A`, its registry search, package selector and entry getter. The requests and the resulting native pointer stores are checked exactly:
+
+| HIST state field | Property ID | Original record-03 payload offset | Payload length |
+| --- | --- | --- | --- |
+| +112 | `0x30038` | `0x8CD50` | 48,912 bytes |
+| +116 | `0x3002C` | `0x13C24` | 2,240 bytes |
+| +120 | `0x30002` | `0xDBE4` | 24,632 bytes |
+| +124 | `0x30039` | `0x98C68` | 3,812 bytes |
+
+Both update records are identity-checked before native execution. The property record is mapped read-only at `0xFDCC0000`; the registry is the same explicitly supplied single-package state used by the [connected property lookup](750d-raw-dump.md#connected-dump-to-property-service). The HIST object exists in supplied RAM; its allocator and the complete initializer are outside the experiment. There is no property-service cut or host profile-pointer assignment in this replay.
+
+The producer then reads signed fields 168, 170, 172 and 174 directly from the original `0x30038` payload. Their update-default values are **1028, 636, 126 and 18**, respectively. For supplied context modes 1 and 3 with direct profile extraction selected, the native producer emits enable one, packing/control selector 126, format flag 18, width 1028 and height 636. The actual EVF continuation and publisher preserve those values. Supplied mode 13 still disables the route without reading the four profile fields.
+
+These are defaults forwarded under the tested context state, **not verified usable recording dimensions or sensor bit depth**. In particular, format flag 18 is a nonzero selector for the previously checked 16-bit row-size arithmetic; it is not a claim of an 18-bit pixel format. Packing selector 126 remains a control value, not a bit count. The original `0x30039` dump dimensions and this `0x30038` profile have different layouts and consumers. Neither table alone establishes the active camera mode.
+
+The native post-allocation continuation starts at `0xFE2CE166`, publishes the HIST bank pointers from a supplied allocation-base marker, and runs continuously through all four property lookups to `0xFE2CE1F6`. The checked input banks contain pointers at base+[0,1024,2048,3072] and base+[8192,9216,10240,11264]. These pointer stores remain intact through producer execution; bank zero and bank one are checked. The nearby original allocation request is for 16,384 bytes, but allocation and buffer contents are not executed. These banks must not be treated as qualified RAW image buffers or confused with the separate RAW destination at EVF word `0x26BEC`.
+
+The three-case dual-record replay is saved separately in [original-profile evidence](evidence/750d-raw-profile.json). It removes the supplied-profile-pointer and supplied-profile-field assumptions for this branch. Manager mode, history selection, direct-extraction condition and bank selection remain supplied, so live profile selection and the alternative geometry path are still open.
 
 ## Producer and field provenance
 
@@ -19,7 +40,7 @@ That extractor reads four **signed** 16-bit values from the processing profile p
 | 172 | 108 | 124 | Packing/control selector |
 | 174 | 112 | 128 | Zero/nonzero 14/16 row-bit selector |
 
-The profile pointer and these values are supplied inputs, not recovered live data. The selected branch sign-extends the four values into 32-bit words. It does not simply treat them as four unsigned dimension fields in the order used by the downstream driver.
+In the five-case synthetic regression the profile pointer and values are supplied inputs. The dual-record variant above loads the pointer through the original property request and reads the update defaults. Neither uses recovered live state. The selected branch sign-extends the four values into 32-bit words and rearranges their order for the downstream driver.
 
 For an admitted request, four additional words come from an indexed bank in the HIST state. With manager base H and its signed bank byte at H+72, the checked cases select H+40+4×bank, H+48+4×bank, H+56+4×bank and H+64+4×bank. They reach owner offsets 124–136. These are unmapped test address markers; their pixel/statistics meaning, live allocation and lifetime are not qualified. Bank zero and bank one are checked.
 
@@ -41,11 +62,15 @@ The negative cases establish that dimensions or leftover scratch values must not
 
 ```sh
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
+python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 ```
 
 The experiment requires Unicorn 2.1.4 and the hash-identified 750D 1.1.0 main-code record. It uses Unicorn's Cortex-A15 scalar instruction model because the native history getter uses integer division; this is not an emulation of the camera's DIGIC processor or peripherals. Firmware is read/execute and explicit state pages are non-executable. Code guards restrict execution to the reviewed functions; writes are restricted to the native/supplied EVF stack, the 36-byte producer output and the publisher's configuration area. Physical register reads are rejected, and each stage has a 1,024-instruction/0.5-second bound.
 
-The logger cut, supplied manager/history/profile/bank state, separately entered caller continuation, excluded mode-12 branch and excluded alternative geometry provider remain explicit limits. No complete EVF handler, asynchronous delivery, driver start, sensor DMA, pixel access or buffer lease is tested here. Camera bindings remain disabled and the camera/SD card are untouched. [Machine-readable evidence](evidence/750d-raw-geometry-source.json).
+The dual-record initialization continuation permits only its sixteen bank-pointer words and four property-pointer words in HIST state, plus the native/supplied stack. Both bank arrays are checked. This continuation has a 20,000-instruction/0.5-second bound. The produced profile/bank pointers are verified before the producer is entered; the supplied-profile synthetic block is not populated in this variant. The optional verifier checks wrong-size and wrong-hash rejection for both records and compares the saved original-profile report without rewriting it.
 
-The next missing format link is how the HIST processing profile at manager+112 is selected and populated. The original `0x30039` property descriptors now have independently checked geometry consumers, but those results must not be equated with this signed-profile layout without tracing that link.
+The logger cut, supplied manager/history/registry and branch conditions, separately entered initialization/caller stages, excluded mode-12 branch and excluded alternative geometry provider remain explicit limits. No complete HIST initializer or EVF handler, asynchronous delivery, driver start, sensor DMA, pixel access or buffer lease is tested here. Camera bindings remain disabled and the camera/SD card are untouched. [Original synthetic evidence](evidence/750d-raw-geometry-source.json).
+
+The original property binding at HIST manager+112 is now checked for the direct-extraction branch. The next missing format link is the live context selection: when that branch is used, how the alternative profile/geometry path derives its values, and whether the runtime property service selects or changes data differently from the supplied original-update registry.

@@ -6,9 +6,11 @@ Research into adding RAW video recording to Magic Lantern on the Canon EOS 750D 
 
 ## Current progress
 
+- The HIST profile is now loaded by native initialization from original property `0x30038`; three dual-record cases carry its signed defaults through the real producer and publisher. Native initialization also builds the bank pointers. Live context selection, sensor packing and usable recording dimensions remain unverified. [Original profile binding](docs/750d-raw-geometry-source.md#original-hist-profile-property).
+
 - Traced the full-mask timer notification back through the native Vtimer callback slot and IRQ-326 preparation. Four cases show that this separate path can satisfy the actual start-gate decision without reading RAW state or channel registers. Timer timing and frame ownership remain unverified. [Vtimer source](docs/750d-timer-irq-source.md).
 
-- The EVF RAW geometry fields now have a checked native producer: `HIST_GetHistogram2Parm` reads signed processing-profile fields, selects a bank and feeds the actual publisher. Five cases distinguish valid supplied values, disabled routes and an admitted negative width. The original-property-to-profile link and frame ownership remain open. [Native geometry source](docs/750d-raw-geometry-source.md).
+- The EVF RAW geometry fields have a checked native producer: `HIST_GetHistogram2Parm` reads signed processing-profile fields, selects a bank and feeds the actual publisher. Five synthetic cases distinguish supplied values, disabled routes and an admitted negative width. The separate original-profile replay above removes the supplied profile assumption for one branch; frame ownership remains open. [Native geometry source](docs/750d-raw-geometry-source.md).
 
 - Native descriptor readers now consume the ten registered original-property pointers. Six pass their width checks and execute geometry calculation plus a complete coordinate-multiplier caller; four zero-width defaults reach a diagnostic boundary. This qualifies a property-to-geometry contract, while sensor sampling, live menu selection and RAW frame ownership remain unverified. [Descriptor consumers](docs/750d-raw-dump.md#registered-descriptor-readers-and-geometry-consumers).
 

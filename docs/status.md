@@ -9,9 +9,11 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Executed original HIST property initialization for `0x30038`, `0x3002C`, `0x30002` and `0x30039` with the actual property service and identified read-only record. Three cases then use the native profile and bank publications in the RAW field producer/publisher. The direct branch forwards update defaults; live context selection and sensor interpretation remain open. [Original profile binding](750d-raw-geometry-source.md#original-hist-profile-property).
+
 - Connected the full-mask timer callback to its real registration slot, IRQ-326 preparation and Vtimer handler. Four native cases execute the timer-register helper and event update, then reuse the same event object in the native ALL-bit decision. Only the enabled real callback satisfies that gate; RAW state and channel registers are not consulted. Physical timing and completed-frame ownership remain open. [Vtimer source](750d-timer-irq-source.md).
 
-- Executed the native HIST producer of the EVF RAW fields through actual context lookup/profile extraction, an explicit logger cut, caller admission and the real publisher. Five supplied states identify signed field order, two banks, a mode-13 rejection, route mismatch and an admitted negative width. Original property binding, valid live configuration and frame readiness remain open. [Native geometry source](750d-raw-geometry-source.md).
+- Retained the five-case synthetic HIST producer regression through context lookup/profile extraction, an explicit logger cut, caller admission and the real publisher. It identifies signed field order, two banks, a mode-13 rejection, route mismatch and an admitted negative width. The separate original-profile replay above adds property binding; valid live configuration and frame readiness remain open. [Native geometry source](750d-raw-geometry-source.md).
 
 - Executed native readers against the original descriptors registered by the checked initializer. Six nonzero-width descriptors return successfully; four zero-width defaults stop before Canon's diagnostic logger. Six complete geometry calls and six complete coordinate-multiplier calls verify downstream use without reseeding the pointer tables. Header publication remains a separate bounded slice, and live mode/sensor interpretation is open. [Descriptor consumers](750d-raw-dump.md#registered-descriptor-readers-and-geometry-consumers).
 

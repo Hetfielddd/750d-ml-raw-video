@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Trace the native HIST parameter producer into the EVF RAW publisher.
 
-Supplies history/profile/manager state, not camera observations. The diagnostic
-logger is an explicit execution cut; the following continuation does not consume
-its return value. No pixels, hardware registers or filesystem are accessed.
+The default replay supplies a profile; an identified property record enables
+native profile lookup and bank publication. History/registry state are fixtures.
+The logger is an explicit cut; its return value is not supplied or consumed.
+No pixels, hardware registers or filesystem are accessed.
 """
 import argparse
 import hashlib
@@ -12,16 +13,20 @@ from pathlib import Path
 import struct
 
 from decrypt_750d_fir import MAIN_SHA256
+from probe_750d_raw_dump import PROPERTY_SHA256
 
 
-def probe(data):
+def probe(data, *, property_record=None):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
+    if property_record is not None and (len(property_record) != 0x15b6b0
+            or hashlib.sha256(property_record).hexdigest() != PROPERTY_SHA256):
+        raise ValueError('Expected the identified 750D 1.1.0 property record')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_R0, UC_ARM_REG_R1,
-                                   UC_ARM_REG_R2, UC_ARM_REG_R4, UC_ARM_REG_R8,
+                                   UC_ARM_REG_R2, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R8,
                                    UC_ARM_REG_SP, UC_ARM_REG_LR)
     base, caller, hist, profile, context = 0xfe0a0000, 0x100000, 0x101000, 0x102000, 0x103000
     stack, stop, published = 0x10d000, 0x10f000, 0x6b31c
@@ -32,6 +37,19 @@ def probe(data):
         ('requested_route_mismatch', 1, 1, 0, (2096, 882, 34, 0)),
         ('negative_profile_width', 1, 0, 0, (-1, 882, 34, 0)),
     )
+    original_properties = []
+    if property_record is not None:
+        for property_id in (0x30038, 0x3002c, 0x30002, 0x30039):
+            offset = property_record.find(struct.pack('<I', property_id))
+            if offset < 0 or offset & 3:
+                raise RuntimeError('Original HIST property not found at an aligned entry')
+            length = struct.unpack_from('<I', property_record, offset + 4)[0] - 8
+            original_properties.append({'id': hex(property_id), 'payload_offset': offset + 8,
+                                        'payload_length': length})
+        profile = 0xfdcc0000 + original_properties[0]['payload_offset']
+        fields = struct.unpack_from('<4h', property_record, original_properties[0]['payload_offset'] + 168)
+        definitions = tuple((f'original_profile_mode_{mode}_bank_{bank}', mode, 0, bank, fields)
+                            for mode, bank in ((1, 0), (3, 1), (13, 0)))
     results = []
     for name, mode, requested_route, bank, fields in definitions:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
@@ -42,6 +60,10 @@ def probe(data):
                               (0x43000, 4096), (0x6b000, 4096)):
             uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
         uc.mem_map(stop, 4096, UC_PROT_READ | UC_PROT_EXEC)
+        if property_record is not None:
+            uc.mem_map(0xfdcc0000, (len(property_record) + 4095) & ~4095, UC_PROT_READ)
+            uc.mem_write(0xfdcc0000, property_record)
+            uc.mem_map(0x5000, 4096, UC_PROT_READ | UC_PROT_WRITE)
 
         def put(address, value):
             uc.mem_write(address, struct.pack('<I', value))
@@ -53,12 +75,21 @@ def probe(data):
             raise RuntimeError('Unexpected HIST manager global')
         put(0x2b280, hist)
         put(hist + 28, 1)  # Actual classifier FE2CEB68 maps this value to route 0.
-        put(hist + 112, profile)
+        if property_record is None:
+            put(hist + 112, profile)
         uc.mem_write(hist + 72, bytes([bank]))
         markers = [0x5c000000 + i * 0x100000 for i in range(8)]
-        for i, marker in enumerate(markers):
-            put(hist + 40 + i * 4, marker)
-        uc.mem_write(profile + 168, struct.pack('<4h', *fields))
+        if property_record is None:
+            for i, marker in enumerate(markers):
+                put(hist + 40 + i * 4, marker)
+            uc.mem_write(profile + 168, struct.pack('<4h', *fields))
+        else:
+            markers = [0x5c000000 + (i // 2) * 1024 + (i % 2) * 8192 for i in range(8)]
+            put(0x505c + 4, 0x108000 + 40)
+            put(0x108000 + 44, 0x505c)
+            put(0x108000 + 24, 0xfdcc0000)
+            put(0x108000 + 48, 1)
+            put(0x108000 + 52, 0)
         put(context, 7)
         put(context + 12, mode)
         put(context + 56, 1)  # Native direct profile-field extraction branch.
@@ -74,10 +105,18 @@ def probe(data):
                   (0xfe418a64, 0xfe418a7c), (0xfe418a8e, 0xfe418a92),
                   (0xfe2b9154, 0xfe2b9160), (0xfe2b9256, 0xfe2b9258),
                   (0xfe2b9280, 0xfe2b92ae), (0xfe309f14, 0xfe309fae))
-        reached, errors, field_reads = [], [], []
+        if property_record is not None:
+            ranges += ((0xfe2ce166, 0xfe2ce1f6), (0xfe445edc, 0xfe445fd4),
+                       (0xfe446d6a, 0xfe446e56), (0xfe4466a8, 0xfe4466ac),
+                       (0xfe44a03a, 0xfe44a05a), (0xfe44a070, 0xfe44a086),
+                       (0xfe44a090, 0xfe44a092))
+        reached, errors, field_reads, property_requests = [], [], [], []
         boundary = stop
+        initializing = False
 
         def code_guard(emulator, address, size, _):
+            if address == 0xfe446d6a:
+                property_requests.append(emulator.reg_read(UC_ARM_REG_R0))
             if address == boundary:
                 reached.append(address)
                 emulator.emu_stop()
@@ -93,6 +132,10 @@ def probe(data):
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if initializing and size == 4 and address - hist in (
+                    40, 44, 48, 52, 56, 60, 64, 68, 76, 80, 84, 88, 92, 96, 100, 104,
+                    112, 116, 120, 124):
+                return
             if not any(lo <= address < address + size <= hi for lo, hi in
                        ((stack - 256, stack + 0x130), (caller + 104, caller + 140),
                         (published + 0x54, published + 0x124))):
@@ -107,9 +150,34 @@ def probe(data):
             nonlocal boundary
             boundary = target
             reached.clear()
-            uc.emu_start(entry | 1, base + len(data), count=1024, timeout=500_000)
+            uc.emu_start(entry | 1, base + len(data),
+                         count=20000 if initializing else 1024, timeout=500_000)
             if errors or reached != [target]:
                 raise RuntimeError(f'{name}: incomplete producer stage {errors}/{reached}')
+
+        if property_record is not None:
+            initializing = True
+            if struct.unpack_from('<I', data, 0xfe2ce550 - base)[0] != 0x30038:
+                raise RuntimeError('Unexpected original HIST profile property ID')
+            # Original post-allocation continuation through bank publication
+            # and four property lookups. Allocation itself is not executed.
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_R0, 0x5c000000)
+            uc.reg_write(UC_ARM_REG_R1, hist)
+            uc.reg_write(UC_ARM_REG_R5, 0x2b280)
+            run(0xfe2ce166, 0xfe2ce1f6)
+            if words(hist + 40, 8) != markers or words(hist + 76, 8) != [value + 4096 for value in markers]:
+                raise RuntimeError('Wrong native HIST bank pointer publication')
+            expected_pointers = [0xfdcc0000 + item['payload_offset'] for item in original_properties]
+            if words(hist + 112, 4) != expected_pointers or uc.reg_read(UC_ARM_REG_SP) != stack:
+                raise RuntimeError('HIST initializer did not obtain the original profile pointers')
+            if property_requests != [0x30038, 0x3002c, 0x30002, 0x30039]:
+                raise RuntimeError('Wrong native HIST property-service requests')
+            initializing = False
+            field_reads.clear()
+            # Restore only fixture scratch; property pointers/bank stores are
+            # left exactly as published by the native initialization slices.
+            uc.mem_write(stack - 256, b'\xa5' * 256)
 
         for reg, value in ((UC_ARM_REG_R0, caller + 104), (UC_ARM_REG_R1, requested_route),
                            (UC_ARM_REG_R2, 7), (UC_ARM_REG_R4, caller),
@@ -152,24 +220,39 @@ def probe(data):
             raise RuntimeError('Publisher did not preserve the disabled route')
         results.append({'case': name, 'supplied_context_mode': mode,
                         'requested_route': requested_route, 'supplied_bank': bank,
-                        'supplied_signed_profile_fields': list(fields),
+                        ('supplied_signed_profile_fields' if property_record is None
+                         else 'original_signed_profile_fields'): list(fields),
                         'profile_offsets_read': field_reads, 'native_admitted': admitted,
                         'produced_u32_words': produced, 'published_u32_words': published_fields})
-    return {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
+    report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
             'scalar_cpu_model': 'Cortex-A15 (integer division support; not a camera emulator)',
             'producer': '0xfe2ce954', 'geometry_provider': '0xfe2ce600',
             'profile_extractor': '0xfe3161e0', 'logger_executed': False,
             'logger_cut': True, 'profile_and_history_state_supplied': True,
-            'original_property_to_profile_binding_validated': False,
+            'original_property_to_profile_binding_validated': property_record is not None,
             'mode_12_special_branch_executed': False, 'pixels_or_lease_validated': False,
             'camera_binding_enabled': False}
+    if property_record is not None:
+        report.update({'property_record_sha256': PROPERTY_SHA256,
+                       'original_properties': original_properties,
+                       'native_profile_property_slice': ['0xfe2ce1c2', '0xfe2ce1f6'],
+                       'native_bank_publication_slice': ['0xfe2ce166', '0xfe2ce1c2'],
+                       'continuous_post_allocation_execution': True,
+                       'native_bank_pointer_count': 16,
+                       'registry_and_history_state_supplied': True,
+                       'profile_and_history_state_supplied': False,
+                       'live_profile_selection_validated': False,
+                       'entire_hist_initializer_executed': False, 'allocation_executed': False})
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
+    parser.add_argument('--property-record', type=Path)
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes()), indent=2))
+    properties = args.property_record.read_bytes() if args.property_record else None
+    print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties), indent=2))
 
 
 if __name__ == '__main__':

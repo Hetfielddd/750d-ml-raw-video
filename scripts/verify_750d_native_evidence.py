@@ -64,6 +64,7 @@ def main():
     if args.property_record:
         from inspect_750d_raw_property import inspect
         from probe_750d_raw_dump import probe as dump_probe
+        from probe_750d_raw_geometry_source import probe as geometry_source_probe
         properties = args.property_record.read_bytes()
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
@@ -71,7 +72,8 @@ def main():
         for code, table in ((b'', properties), (bytes(changed_main), properties),
                             (data, b''), (data, bytes(changed_properties))):
             for operation in (lambda: inspect(code, table),
-                              lambda: dump_probe(code, property_record=table)):
+                              lambda: dump_probe(code, property_record=table),
+                              lambda: geometry_source_probe(code, property_record=table)):
                 try:
                     operation()
                 except ValueError:
@@ -83,6 +85,11 @@ def main():
             raise RuntimeError('RAW property lookup differs from saved evidence')
         report['raw_property'] = {'evidence_matches': True,
                                   'both_record_length_and_hash_rejections': True}
+        expected_profile = json.loads((root / 'docs/evidence/750d-raw-profile.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties) != expected_profile:
+            raise RuntimeError('Original RAW profile replay differs from saved evidence')
+        report['raw_profile'] = {'evidence_matches': True,
+                                 'both_record_length_and_hash_rejections': True}
     print(json.dumps(report, indent=2))
 
 
