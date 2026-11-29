@@ -9,7 +9,9 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
-- Executed two entire non-alternate driver-start paths through native return at `0xFE750E88`. Both disable extra processing, cover the optional final channel off/on, restore the driver frame and return zero. Four standalone processing-start checks verify exact command order, software guards, original channel-table selection and channel-request clearing. No physical register reads or pixel DMA occur in the experiments. [Complete driver return](750d-processing-start.md).
+- Compared native address-register priming and one/two RAW packet submissions through complete driver return. The real RAW setter consumes dedicated address/control packets before their pages are made inaccessible. Later start uses its copied pending value; A then B before one start selects B. This qualifies RAW argument consumption for the supplied peer-side path, not asynchronous message lifetime or a completed image lease. [Address handoff](750d-raw-redirection.md#address-handoff-through-the-complete-native-driver).
+
+- Executed five entire non-alternate driver-start paths through native return at `0xFE750E88`. All five disable extra processing, cover the optional final channel off/on, restore the driver frame and return zero. Four standalone processing-start checks verify exact command order, software guards, original channel-table selection and channel-request clearing. No physical register reads or pixel DMA occur in the experiments. [Complete driver return](750d-processing-start.md).
 
 - Executed the complete processing-commit call at `0xFE8B678E` through all 20 native helper entries and return. Sixteen standalone cases distinguish exact-value shadow checks and software gates from physical status reads. Two additional connected cases retain the original driver frame through commit return at `0xFE750E66`. Cases 21/22 now execute the processing-start/driver tail for disabled extra processing. [Processing commit](750d-processing-commit.md).
 
@@ -19,7 +21,7 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 - Replayed all 41 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The new verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
 
-- Retained the original timer, descriptor preparation and intermediate-component checks. Twenty-two start scenarios now include sixteen continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
+- Retained the original timer, descriptor preparation and intermediate-component checks. Twenty-five start scenarios now include nineteen continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
 
 - Ran the two-buffer source through the ARM recorder and both PC file backends. The independent MLV parser verified exactly three valid frames in each delayed-completion run, including their timestamps, crop metadata and payload hashes. The four normal and short-write regression cases also passed. [Disk verification](raw14-disk-bridge.md#verified-scenarios).
 

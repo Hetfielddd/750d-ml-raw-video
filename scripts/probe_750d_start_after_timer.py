@@ -90,6 +90,8 @@ def probe(data):
                (0xfe74f3fc, 0xfe74f400), (0xfe751b8c, 0xfe751b96),
                (0xfe751be8, 0xfe751bf4), (0xfe753806, 0xfe753814))
     ranges += ((0xfe86f08a - app_delta, 0xfe86f094 - app_delta),)
+    ranges += ((0xfe74f130, 0xfe74f134),
+               (0xfe8396b0 - app_delta, 0xfe8396ce - app_delta))
 
     cases = []
     for timer_enabled, initial_flags, pending, prepare in (
@@ -112,7 +114,10 @@ def probe(data):
             (True, 0x200, pending_address, 15),
             (True, 0x200, pending_address, 16),
             (True, 0x200, pending_address, 17),
-            (True, 0x200, pending_address, 18)):
+            (True, 0x200, pending_address, 18),
+            (True, 0x200, pending_address, 19),
+            (True, 0x200, pending_address, 20),
+            (True, 0x200, pending_address, 21)):
         full_driver = prepare >= 17
         active_preparation = prepare >= 2 and not full_driver
         connected_start = prepare >= 3
@@ -123,13 +128,18 @@ def probe(data):
         component_pending = prepare == 3
         post_raw = prepare >= 11
         post_component_initialized = prepare >= 12
-        post_first_address = 0x5d000000 if prepare in (12, 13, 15, 16, 17, 18) else 0
-        post_second_address = 0x5f000000 if prepare in (12, 14, 15, 16, 17, 18) else 0
+        post_first_address = 0x5d000000 if prepare >= 15 or prepare in (12, 13) else 0
+        post_second_address = 0x5f000000 if prepare >= 15 or prepare in (12, 14) else 0
         post_component_pending = bool(post_first_address)
         processing_commit = prepare >= 15
         commit_gate, commit_second_gate, commit_shadow = ((1, 3, 1) if prepare == 15 else (0, 0, 2))
         start_guards = int(prepare == 18)
         start_optional = prepare == 18
+        address_handoff = prepare >= 19
+        register_only = prepare == 19
+        packet_addresses = ((0x5e000000, 0x5f000000) if prepare == 21 else
+                            ((0x5e000000,) if prepare == 20 else ()))
+        raw_target = packet_addresses[-1] if packet_addresses else pending
         _, start_channel, start_guard_base, expected_start = start_configuration(data, start_guards, start_optional)
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
@@ -305,6 +315,8 @@ def probe(data):
         if full_driver:
             allowed.add(0x1ad81c4 + start_channel * 4)
             allowed.add(0x1ad81c4 + 7 * 4)
+        if packet_addresses:
+            allowed.add(raw + 44)
         boundary, reached, errors, stores = stop, [], [], []
         copy_calls, copied_templates, commit_calls = [], [], []
 
@@ -341,7 +353,7 @@ def probe(data):
                             (UC_HOOK_MEM_WRITE, write_guard)):
             uc.hook_add(hook, guard)
 
-        def run(entry, target, *, fresh=True, argument=0):
+        def run(entry, target, *, fresh=True, argument=0, thumb=True):
             nonlocal boundary
             boundary = target
             reached.clear()
@@ -350,11 +362,35 @@ def probe(data):
                 uc.reg_write(UC_ARM_REG_SP, stack)
                 uc.reg_write(UC_ARM_REG_LR, stop | 1)
                 uc.reg_write(UC_ARM_REG_R0, argument)
-            uc.emu_start(entry | 1, base + len(data),
+            uc.emu_start(entry | int(thumb), base + len(data),
                          count=2048 if post_raw else (1024 if active_preparation else 320), timeout=500_000)
             if errors or reached != [target]:
                 raise RuntimeError(f'{entry:#x} failed to reach {target:#x}: {errors}/{reached}')
 
+        publication, priming_stores = [], []
+        if register_only:
+            uc.reg_write(UC_ARM_REG_R1, 0x5e000000)
+            run(0x8000c654, stop, argument=1)
+            priming_stores = stores.copy()
+            if (priming_stores != [(channel + 8, 0x1e000000)]
+                    or word(raw + 36) != pending
+                    or word(channel + 8) != 0x1e000000
+                    or word(shadow + ((channel + 8) & 0x7ffff)) != 0x1e000000
+                    or uc.reg_read(UC_ARM_REG_SP) != stack):
+                raise RuntimeError('Wrong native address priming before driver start')
+        for index, address in enumerate(packet_addresses):
+            packet = 0x102000 + index * 4096
+            put(packet, address)
+            put(packet + 4, 34)
+            uc.reg_write(UC_ARM_REG_R1, 0)
+            run(0xfe74f130, stop, argument=packet, thumb=False)
+            if (stores or word(raw + 36) != address or word(raw + 44) != 34
+                    or uc.reg_read(UC_ARM_REG_SP) != stack):
+                raise RuntimeError('Wrong native RAW parameter consumption')
+            publication.append(hex(word(raw + 36)))
+            # The packet is no longer accessible during the complete driver
+            # call. Pixel-buffer validity and ownership are separate matters.
+            uc.mem_protect(packet, 4096, 0)
         if saf_callback_registered:
             # Execute only the real registration tail, including its literal,
             # import and native setter. Earlier component registrations are cut.
@@ -441,7 +477,7 @@ def probe(data):
             # Connected cases retain every preceding call; earlier slice
             # cases omit intervening starts. The RAW import is always native.
             run(0xfe750e52, 0xfe750e56, fresh=False)
-            expected = ([(channel + 8, 0x1c62c000), (channel + 4, 0x20000000),
+            expected = ([(channel + 8, raw_target & 0x3fffffff), (channel + 4, 0x20000000),
                          (channel, 1), (packing, 34), (trigger, 1)] if pending
                         else [(driver + 4, 0x10), (event + 8, 0x210)])
             if (stores != expected or word(raw + 36)
@@ -491,7 +527,16 @@ def probe(data):
             raise RuntimeError('Blocked start changed flag or address state')
         cases.append({'timer_enabled': timer_enabled, 'supplied_flags': hex(initial_flags),
                       'flags_after_timer': hex(ready_flags), 'start_gate_returned': ready,
-                      'pending_address_before_start': hex(pending),
+                      'pending_address_before_start': hex(raw_target),
+                      **({'raw_address_handoff_checked': True,
+                          'supplied_initial_pending_address': hex(pending),
+                          'raw_pending_at_driver_entry': hex(raw_target),
+                          'native_register_priming_stores': [[hex(a), hex(v)] for a, v in priming_stores],
+                          'native_packet_publications': publication,
+                          'packet_pages_inaccessible_during_driver': bool(packet_addresses),
+                          'raw_destination_at_driver_return': hex(word(channel + 8)),
+                          'raw_pending_at_driver_return': hex(word(raw + 36))}
+                         if address_handoff else {}),
                       'saved_component_word': hex(word(descriptor + 84)),
                       'timer_stores': [[hex(a), hex(v)] for a, v in timer_stores],
                       **({'descriptor_helper_executed': True,
@@ -536,14 +581,16 @@ def probe(data):
             'hardware_completion_validated': False, 'camera_binding_enabled': False,
             'limits': 'Supplied enabled timer and no-waiter event object, descriptor, '
                       'normal RAW state and passive register RAM. Cases five through '
-                      'twenty-two execute descriptor preparation. Cases seven through twenty-two '
+                      'twenty-five execute descriptor preparation. Cases seven through twenty-five '
                       'also execute intermediate component and SAF paths '
                       'through RAW return, preserving the driver frame. Cases fifteen through '
-                      'twenty-two also execute the next three native helpers. Cases nineteen '
-                      'through twenty-two additionally execute the entire processing commit. '
-                      'Cases twenty-one and twenty-two disable extra processing, exercise the optional '
+                      'twenty-five also execute the next three native helpers. Cases nineteen '
+                      'through twenty-five additionally execute the entire processing commit. '
+                      'Cases twenty-one through twenty-five disable extra processing, exercise the optional '
                       'processing channel off/on, then execute every remaining call through the native '
-                      'driver return at FE750E88. Channel and guard words are supplied. Earlier cases '
+                      'driver return at FE750E88. The last three compare native register priming '
+                      'with one/two actual RAW parameter submissions, revoking packet access '
+                      'after setter return. Channel and guard words are supplied. Earlier cases '
                       'omit these intervening calls. '
                       'No success returns are supplied. Timer invocation and initial '
                       'flags are fixture inputs. Physical DMA, scheduling, frame identity '

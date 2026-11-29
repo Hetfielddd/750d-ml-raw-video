@@ -10,6 +10,20 @@ At pinned Magic Lantern revision `142472e95054d73640f50789ac0fd66325499d82`, `ra
 
 `mlv_lite`'s VSYNC callback redirects the upcoming capture to one of two full-size buffers and passes the opposite index to `process_frame()`, which queues work to a separate copy/compression task. Its state-object hook runs after the original transition. On the reviewed 750D method rows, the transition can already prepare another StartDriver request before returning. Directly transplanting the donor hook therefore does not establish that the requested destination survives until the 750D's next start, or that the opposite buffer is complete and stable.
 
+## Address handoff through the complete native driver
+
+Cases 23 through 25 of the [connected driver probe](750d-start-after-timer.md) now compare address publication through the entire non-alternate driver call, including processing start and the actual driver return. This extends the earlier address-write slices below. Extra processing is disabled, the ordinary address-replacement skip flag is zero, and all mode/channel state remains supplied.
+
+- A control first calls the actual native channel-address setter at runtime `0x8000C654`, with channel 1 and marker `0x5E000000`. It updates both destination and shadow to `0x1E000000`, while the software pending field retains `0x5C62C000`. The complete driver subsequently programs `0x1C62C000`, consumes the pending field and returns. Updating the shadow as well as the physical location does not preserve the earlier override against this native start path.
+- Another case calls the real ARM import `0xFE74F130` and its native RAW setter at source `0xFE8396B0` with a separate eight-byte packet containing address `0x5E000000` and packing/control selector 34. The setter copies those words to RAW state offsets 36/44. Its source page is then made inaccessible to the emulated CPU. The complete driver programs `0x1E000000`, clears pending and returns without reading that packet again.
+- The last case submits two separate packets, A=`0x5E000000` then B=`0x5F000000`, through the same actual import/setter. Each source page becomes inaccessible after its setter returns. The pending field changes A then B; one complete driver call programs only `0x1F000000`, clears pending and returns. These are two parameter submissions before one start, not two captured frames.
+
+Each sequence retains the supplied native state through address publication and the subsequent complete driver call. The test checks native returns, exact RAW address/control/start/packing/trigger stores, packet-page protection, final destination and pending clear. No pixel buffers are mapped, no transport command is sent and no DMA is modeled. The peer-side import is invoked directly in the PC experiment; a callable primary-core adapter and its synchronization have not been established.
+
+The packet test qualifies only these dedicated RAW arguments after their setter has returned. It does not permit early reuse of a shared full-driver parameter block, whose other fields/components and asynchronous consumption have separate lifetime requirements. [Parameter storage limits](750d-raw-param-lifetime.md).
+
+This gives a concrete address-publication requirement for a future rotation adapter. It still supplies no completed-frame event, pixel-buffer lease, cache contract or safe time to copy A after selecting B.
+
 ## Pending address versus register and shadow
 
 The normal 750D RAW entry at `0xFE8395C4`, with supplied initialized/non-alternate state, reads channel index from `0x01AC2220 + 28` and pending address from +36. For a nonzero pending address it calls veneer `0xFE86F858`, whose actual destination setter is runtime `0x8000C654` / source `0xFE753A34`. That setter consults `0xFE7539DE`, clears address bits 30/31, then uses the real shadow/register writer.

@@ -1,6 +1,6 @@
 # Processing start and complete driver return
 
-Two PC scenarios now execute the reviewed non-alternate `StartDriver` function from source `0xFE750E1C` through its actual return instruction `0xFE750E88`. Every intervening native call executes for these supplied states. The original driver stack is restored and the caller receives return value zero. This verifies a bounded software path; the camera has not booted or transferred pixels in the experiment.
+Five PC scenarios now execute the reviewed non-alternate `StartDriver` function from source `0xFE750E1C` through its actual return instruction `0xFE750E88`. Every intervening native call executes for these supplied states. The original driver stack is restored and the caller receives return value zero. This verifies a bounded software path; the camera has not booted or transferred pixels in the experiment.
 
 ## Processing-start helper
 
@@ -18,9 +18,9 @@ These starts assume prior configuration. Channel ownership, destination geometry
 
 ## Connected complete driver path
 
-Cases 21 and 22 of the timer-to-start probe use the disabled extra-processing descriptor branch and preserve CPU, stack and memory state across observation boundaries. They execute descriptor preparation, the actual event wait/clear, intermediate component and SAF calls, RAW start, the three subsequent helpers, processing commit, processing start and the final driver helper. No native call is omitted or replaced by a success return in these two sequences.
+Cases 21 through 25 of the timer-to-start probe use the disabled extra-processing descriptor branch and preserve CPU, stack and memory state across observation boundaries. They execute descriptor preparation, the actual event wait/clear, intermediate component and SAF calls, RAW start, the three subsequent helpers, processing commit, processing start and the final driver helper. No native call is omitted or replaced by a success return in these two sequences.
 
-The final helper at `0xFE751B8C` receives supplied inactive state at `0x01AC1FE0`. Its real inactive branch writes 1 to `0xD0037450` through the native writer and returns. The driver then sets return value zero and restores its saved frame at `0xFE750E88`. The two cases cover all-zero processing guards with final channel disabled and all-one guards with final channel enabled. Their final processing-start-plus-tail stages contain 50 and 47 stores. Event flags, driver component flags and the incoming IRQ mask are preserved across these final stages.
+The final helper at `0xFE751B8C` receives supplied inactive state at `0x01AC1FE0`. Its real inactive branch writes 1 to `0xD0037450` through the native writer and returns. The driver then sets return value zero and restores its saved frame at `0xFE750E88`. Cases 21/22 cover all-zero processing guards with final channel disabled and all-one guards with final channel enabled. The last three add RAW address-publication controls with the final channel disabled. The disabled/enabled final-channel variants contain 50 and 47 processing-start-plus-tail stores. Event flags, driver component flags and the incoming IRQ mask are preserved across these final stages.
 
 Every physical register read is rejected throughout these complete supplied-state driver paths. Returning zero therefore does not qualify a physical completion or identify a recorded frame. Sensor DMA, command acceptance, interrupts, cross-core/cache visibility, image contents and a safe copy interval remain unverified. Other driver modes, enabled extra processing and the alternate processing selector are not covered by this complete-return result.
 
