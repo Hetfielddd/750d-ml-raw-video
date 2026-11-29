@@ -20,6 +20,8 @@ All runtime addresses below refer to the `0xFE000000` alias. The input is record
 
 Thus EVF-state word `0x26BEC` is an observed input to RAW preparation in this branch, while `0x6B370` and `0x6B3E0` are cached preparation parameters. None is established as a safe readable buffer containing a finished sensor frame. Their runtime values, allocation rules, cache attributes and reuse timing remain unknown.
 
+A subsequent check of Canon's own `lv_raw_dump` procedure independently finds the same `0x26BEC` source word and traces mode-specific byte-count selection up to a file-helper boundary. It does not validate contents or ownership of that source. [Native dump request](750d-raw-dump.md).
+
 ## Native execution experiment
 
 ```sh

@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Traced the native `lv_raw_dump` source and byte-count decisions in 55 bounded cases. The file-helper source is the same EVF word `0x26BEC` used in RAW preparation, and twelve ordinary modes select dimension pairs from property `0x30039`. Property retrieval/formatting remain explicit cuts and no file writer executes. Disabled-stream/zero-source controls show that the request boundary alone does not qualify a completed frame. [Canon dump investigation](750d-raw-dump.md).
+
 - Compared native address-register priming and one/two RAW packet submissions through complete driver return. The real RAW setter consumes dedicated address/control packets before their pages are made inaccessible. Later start uses its copied pending value; A then B before one start selects B. This qualifies RAW argument consumption for the supplied peer-side path, not asynchronous message lifetime or a completed image lease. [Address handoff](750d-raw-redirection.md#address-handoff-through-the-complete-native-driver).
 
 - Executed five entire non-alternate driver-start paths through native return at `0xFE750E88`. All five disable extra processing, cover the optional final channel off/on, restore the driver frame and return zero. Four standalone processing-start checks verify exact command order, software guards, original channel-table selection and channel-request clearing. No physical register reads or pixel DMA occur in the experiments. [Complete driver return](750d-processing-start.md).
@@ -19,7 +21,7 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 - Executed initialized SAF inside six additional connected driver-start scenarios. The native logger filter, geometry/address/channel helpers and optional callback execute normally. Both SAF data-bearing branches execute, independently and together. A native loader-descriptor experiment identifies the original initialized-data source for the first branch's command table. Empty SAF with its real registered callback publishes driver bit `0x40` and kernel event `0x240`; pending second-channel work sends commands and leaves the SAF aggregation incomplete. [SAF findings](750d-saf-start.md).
 
-- Replayed all 41 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The new verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
+- Replayed all 42 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The new verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
 
 - Retained the original timer, descriptor preparation and intermediate-component checks. Twenty-five start scenarios now include nineteen continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
 
