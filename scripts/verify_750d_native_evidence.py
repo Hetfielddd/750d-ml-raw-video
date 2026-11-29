@@ -72,6 +72,12 @@ def main():
             pass
         else:
             raise RuntimeError('Alternate geometry accepted a missing property record')
+        try:
+            geometry_source_probe(data, property_record=properties, publish_history=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('History publication accepted an unsupported replay mode')
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
@@ -81,7 +87,10 @@ def main():
                               lambda: dump_probe(code, property_record=table),
                               lambda: geometry_source_probe(code, property_record=table),
                               lambda: geometry_source_probe(code, property_record=table,
-                                                            alternate_geometry=True)):
+                                                            alternate_geometry=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True)):
                 try:
                     operation()
                 except ValueError:
@@ -103,6 +112,12 @@ def main():
             raise RuntimeError('Original alternate geometry replay differs from saved evidence')
         report['raw_alternate_geometry'] = {'evidence_matches': True,
                                             'both_record_length_and_hash_rejections': True}
+        expected_history = json.loads((root / 'docs/evidence/750d-raw-history-geometry.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties,
+                                 alternate_geometry=True, publish_history=True) != expected_history:
+            raise RuntimeError('Native history geometry replay differs from saved evidence')
+        report['raw_history_geometry'] = {'evidence_matches': True,
+                                         'both_record_length_and_hash_rejections': True}
     print(json.dumps(report, indent=2))
 
 

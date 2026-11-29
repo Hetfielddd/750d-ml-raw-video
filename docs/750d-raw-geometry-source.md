@@ -46,6 +46,27 @@ Read provenance is checked exactly: the two `0x30039` accesses are at 88+32×mod
 
 [Four-case alternative-geometry evidence](evidence/750d-raw-alternate-geometry.json) contains derived metadata only. The dual-record verifier also checks this report and rejects missing, wrong-size or wrong-hash property input.
 
+## Native history publication before geometry
+
+A further four-case replay moves the supplied state upstream of the history context. It executes the original source-row publication slice `0xFE0FEAC8`–`0xFE0FEAE0`, the complete history commit `0xFE4180D0`, and then the original-property alternative-geometry chain above. The selected context starts filled with `0xCC`; the host does not populate its mode, selector or branch fields.
+
+The source-row slice reads an upstream object's selection index at +652. Its native arithmetic selects the 60-byte row at object+172+60×index, then calls the actual temporary-state writer `0xFE417F6C`. This copies the row to temporary-context+4. Consequently row+8 becomes context+12 (internal mode), row+32 becomes context+36 (classification input), and row+52 becomes context+56 (direct/alternative selection). The rows are supplied inputs: their original producer and relationship to camera settings remain unverified. All seven unselected rows contain a distinct poison pattern so selecting a wrong row cannot silently reproduce the expected parameters.
+
+The complete history commit increments the enabled software key from 7 to 8, clears its bookkeeping mask, copies the 4,144-byte temporary context into the history ring, advances the history and auxiliary rings, and publishes key 8 for the next temporary state. The saved context retains key 7. The exact 4,144-byte snapshot is compared with the pre-commit temporary input. The actual HIST getter then selects that saved context for request 7 using the native read index and key arithmetic; no host reset of the indices or selected context is performed. The geometry setter/producer reads context offsets 0, 4, 8, 12, 16, 20, 24, 36, 56 and 3956 in all four cases.
+
+| Supplied internal mode | Supplied upstream row index | Initial history write index | Native next write / selected read index |
+| --- | --- | --- | --- |
+| 1 | 0 | 0 | 1 / 0 |
+| 3 | 3 | 5 | 6 / 5 |
+| 5 | 5 | 6 | 0 / 6 |
+| 6 | 7 | 2 | 3 / 2 |
+
+The 6-to-0 wrap and the native full-history flag transition at 5-to-6 are checked, together with the auxiliary indices, temporary frame keys, restored stack and balanced copy-in-progress counter. All four cases produce exactly the alternative geometry listed above, through the native parameter setter, property tables, caller and publisher. Both copy imports execute their original ARM runtime implementations. No copy-service result or history getter is substituted.
+
+[Native history/geometry evidence](evidence/750d-raw-history-geometry.json) records derived metadata only. The optional verifier compares it and checks both records' identity gates. History/source publication stages have a 20,000-instruction/0.5-second bound. Extra permitted writes are limited to the selected 4,144-byte context, the temporary state's first 64 bytes, the reviewed auxiliary fields and bookkeeping words. Original firmware and property pages stay read-only; the upstream source rows are not modified.
+
+The upstream row/index, temporary data outside the 60-byte publication, initial ring pointers/counters, registry, route classifier and bank selector remain supplied. The source slice starts inside a larger publisher: that entire publisher, source-object initialization, asynchronous scheduling and real mode changes are not executed. The complete commit takes its temporary-state copy path; its alternate previous-history merge path is not covered. **A software history key is not evidence of RAW DMA completion, sensor-frame identity or a safe buffer lease.** This work connects software parameter publication and consumption; sensor image content and live mode interpretation remain open.
+
 ## Producer and field provenance
 
 In the reviewed EVF handler, source `0xFE2B914A` prepares a call to `0xFE2CE954` with destination `owner + 104`, requested route zero, and a frame/history key. The preceding handler code is outside this experiment. Firmware strings identify the producer as `HIST_GetHistogram2Parm`; that name describes Canon's function, not a new claim that its notification supplies a completed RAW image.
@@ -87,6 +108,7 @@ The negative cases establish that dimensions or leftover scratch values must not
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry --publish-history
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 ```

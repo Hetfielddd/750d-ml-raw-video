@@ -3,7 +3,9 @@
 
 The default replay supplies a profile; an identified property record enables
 native profile lookup and bank publication. Its optional alternate branch also
-executes native parameter setup and table selection. History/registry state are fixtures.
+executes native parameter setup and table selection. Optional history publication
+feeds that path from a supplied upstream row through the actual ring commit.
+Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
 """
@@ -17,7 +19,7 @@ from decrypt_750d_fir import MAIN_SHA256
 from probe_750d_raw_dump import PROPERTY_SHA256
 
 
-def probe(data, *, property_record=None, alternate_geometry=False):
+def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -25,6 +27,8 @@ def probe(data, *, property_record=None, alternate_geometry=False):
         raise ValueError('Expected the identified 750D 1.1.0 property record')
     if alternate_geometry and property_record is None:
         raise ValueError('Alternate geometry requires the identified property record')
+    if publish_history and not alternate_geometry:
+        raise ValueError('History publication requires the original alternate-geometry replay')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -75,6 +79,8 @@ def probe(data, *, property_record=None, alternate_geometry=False):
                               (0x43000, 4096), (0x6b000, 4096)):
             uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
         uc.mem_map(stop, 4096, UC_PROT_READ | UC_PROT_EXEC)
+        if publish_history:
+            uc.mem_map(0x42000, 4096, UC_PROT_READ | UC_PROT_WRITE)
         if property_record is not None:
             uc.mem_map(0xfdcc0000, (len(property_record) + 4095) & ~4095, UC_PROT_READ)
             uc.mem_write(0xfdcc0000, property_record)
@@ -105,13 +111,38 @@ def probe(data, *, property_record=None, alternate_geometry=False):
             put(0x108000 + 24, 0xfdcc0000)
             put(0x108000 + 48, 1)
             put(0x108000 + 52, 0)
-        put(context, 7)
-        put(context + 12, mode)
-        put(context + 56, 0 if alternate_geometry else 1)
-        if alternate_geometry:
+        if not publish_history:
+            put(context, 7)
+            put(context + 12, mode)
+            put(context + 56, 0 if alternate_geometry else 1)
+        if alternate_geometry and not publish_history:
             put(context + 36, 99)  # Out-of-range selector: native class zero.
         put(0x26a8c + 52, 7)
-        put(0x4353c + 4, context)
+        if publish_history:
+            # Supply the upstream object's selected 60-byte parameter row,
+            # not the history context consumed by HIST.
+            source_owner = 0x107000
+            source_slot = {1: 0, 3: 3, 5: 5, 6: 7}[mode]
+            initial_index = {1: 0, 3: 5, 5: 6, 6: 2}[mode]
+            next_index = (initial_index + 1) % 7
+            source_row = source_owner + 172 + 60 * source_slot
+            uc.mem_write(source_owner + 172, b'\xdb' * 480)
+            uc.mem_write(source_row, bytes(60))
+            put(source_owner + 652, source_slot)
+            put(source_row + 8, mode)
+            put(source_row + 32, 99)
+            put(0x4250c, 7)
+            put(0x26a8c, 1)  # Sequence increment enabled.
+            for offset in (12, 28, 36):
+                put(0x26a8c + offset, initial_index)
+            put(0x26a8c + 8, int(initial_index == 6))
+            put(0x26a8c + 24, int(initial_index == 6))
+            put(0x4353c + 4 * initial_index, context)
+            put(0x43558 + 4 * initial_index, 0x109000)
+            put(0x43558 + 4 * next_index, 0x10a000)
+            uc.mem_write(context, b'\xcc' * 4144)
+        else:
+            put(0x4353c + 4, context)
         uc.mem_write(stack - 256, b'\xa5' * 256)
         uc.mem_write(caller + 104, b'\xcc' * 36)
         ranges = ((0xfe2ce954, 0xfe2ce97c), (0xfe2ce97c, 0xfe2ce9dc),
@@ -132,11 +163,19 @@ def probe(data, *, property_record=None, alternate_geometry=False):
                        (0xfe479d3c, 0xfe479e18), (0xfe4249f2, 0xfe424a08),
                        (0xfe49e064, 0xfe49e1a2), (0xfe3ce10c, 0xfe3ce110),
                        (0x80006ff4, 0x80007314))
+        if publish_history:
+            ranges += ((0xfe0feac8, 0xfe0feae0), (0xfe417f6c, 0xfe417f8a),
+                       (0xfe41806a, 0xfe418092), (0xfe4180ae, 0xfe418120),
+                       (0xfe417f8a, 0xfe417fc2), (0xfe417ffc, 0xfe418022),
+                       (0xfe417f54, 0xfe417f6c), (0xfe419224, 0xfe41923a),
+                       (0xfe3ce0cc, 0xfe3ce0d0), (0xfe3cda6c, 0xfe3cda74))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
+        history_reads = set()
         boundary = stop
         initializing = False
         setting_parameters = False
+        publishing_history = False
 
         def code_guard(emulator, address, size, _):
             if address == 0xfe446d6a:
@@ -149,6 +188,8 @@ def probe(data, *, property_record=None, alternate_geometry=False):
                 emulator.emu_stop()
 
         def read_guard(emulator, _access, address, size, _value, _):
+            if publish_history and context <= address < context + 4144:
+                history_reads.add(address - context)
             if profile <= address < profile + 256:
                 field_reads.append(address - profile)
             if alternate_geometry:
@@ -163,6 +204,14 @@ def probe(data, *, property_record=None, alternate_geometry=False):
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if publishing_history:
+                if any(lo <= address < address + size <= hi for lo, hi in (
+                        (context, context + 4144), (0x4250c, 0x4254c),
+                        (0x10a004, 0x10a01c))):
+                    return
+                if size == 4 and (address in (0x10a000, 0x10a01c, 0x10a070)
+                        or address - 0x26a8c in (8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 52, 56)):
+                    return
             if setting_parameters and (address - hist, size) in (
                     (128, 4), (132, 2), (136, 4), (140, 4), (144, 4),
                     (172, 2), (174, 2), (176, 4), (180, 4), (184, 4)):
@@ -186,7 +235,7 @@ def probe(data, *, property_record=None, alternate_geometry=False):
             boundary = target
             reached.clear()
             uc.emu_start(entry | 1, base + len(data),
-                         count=20000 if initializing else 1024, timeout=500_000)
+                         count=20000 if initializing or publishing_history else 1024, timeout=500_000)
             if errors or reached != [target]:
                 raise RuntimeError(f'{name}: incomplete producer stage {errors}/{reached}')
 
@@ -213,6 +262,39 @@ def probe(data, *, property_record=None, alternate_geometry=False):
             # Restore only fixture scratch; property pointers/bank stores are
             # left exactly as published by the native initialization slices.
             uc.mem_write(stack - 256, b'\xa5' * 256)
+
+        history_result = None
+        if publish_history:
+            publishing_history = True
+            uc.reg_write(UC_ARM_REG_R4, source_owner)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            run(0xfe0feac8, 0xfe0feae0)
+            if bytes(uc.mem_read(0x42510, 60)) != bytes(uc.mem_read(source_row, 60)):
+                raise RuntimeError('Native source-row publication did not populate temporary context')
+            snapshot = bytes(uc.mem_read(0x4250c, 4144))
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_LR, stop | 1)
+            run(0xfe4180d0, stop)
+            publishing_history = False
+            if bytes(uc.mem_read(context, 4144)) != snapshot:
+                raise RuntimeError('Native history commit changed the supplied context snapshot')
+            manager = words(0x26a8c, 15)
+            if (manager[3:5] != [next_index, initial_index]
+                    or manager[7:9] != [next_index, initial_index]
+                    or manager[9:12] != [next_index, initial_index, 1] or manager[13] != 8
+                    or manager[2] != int(initial_index in (5, 6))
+                    or manager[6] != int(initial_index in (5, 6))
+                    or manager[5] != 0 or manager[14] != 0
+                    or words(0x4250c, 1) != [8] or words(0x10a000, 1) != [8]
+                    or uc.reg_read(UC_ARM_REG_SP) != stack):
+                raise RuntimeError('Wrong native history indices, keys or stack restoration')
+            history_result = {'source_row_slot': source_slot, 'initial_ring_index': initial_index,
+                              'snapshot_bytes': 4144,
+                              'snapshot_frame_key': words(context, 1)[0],
+                              'next_temporary_frame_key': words(0x4250c, 1)[0],
+                              'native_history_write_index': manager[3],
+                              'native_history_read_index': manager[4],
+                              'snapshot_matches_temporary_input': True}
 
         selection_keys = None
         if alternate_geometry:
@@ -286,6 +368,11 @@ def probe(data, *, property_record=None, alternate_geometry=False):
             results[-1]['native_property_30039_selection_keys'] = selection_keys
             results[-1]['property_30039_reads_offset_size'] = selection_reads
             results[-1]['property_3002c_lut_reads_offset_size'] = lut_reads
+        if publish_history:
+            if not {0, 12, 36, 56}.issubset(history_reads):
+                raise RuntimeError('HIST did not consume the natively published context fields')
+            results[-1]['native_history_publication'] = history_result
+            results[-1]['native_history_context_offsets_read'] = sorted(history_reads)
     report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
             'scalar_cpu_model': 'Cortex-A15 (integer division support; not a camera emulator)',
             'producer': '0xfe2ce954', 'geometry_provider': '0xfe2ce600',
@@ -316,6 +403,16 @@ def probe(data, *, property_record=None, alternate_geometry=False):
                            'selector_36': 99, 'state_44': 0, 'direct_branch_56': 0,
                            'state_3956': 0},
                        'live_mode_to_menu_mapping_validated': False})
+    if publish_history:
+        report.update({'native_source_row_publication_slice': ['0xfe0feac8', '0xfe0feae0'],
+                       'native_history_commit': '0xfe4180d0',
+                       'history_context_parameters_supplied_by_host': False,
+                       'upstream_parameter_row_supplied': True,
+                       'temporary_state_outside_published_row_supplied': True,
+                       'registry_and_history_state_supplied': False,
+                       'registry_and_initial_history_manager_state_supplied': True,
+                       'entire_upstream_source_publisher_executed': False,
+                       'sensor_frame_identity_validated': False})
     return report
 
 
@@ -324,10 +421,12 @@ def main():
     parser.add_argument('main_record', type=Path)
     parser.add_argument('--property-record', type=Path)
     parser.add_argument('--alternate-geometry', action='store_true')
+    parser.add_argument('--publish-history', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
-                           alternate_geometry=args.alternate_geometry), indent=2))
+                           alternate_geometry=args.alternate_geometry,
+                           publish_history=args.publish_history), indent=2))
 
 
 if __name__ == '__main__':
