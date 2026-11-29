@@ -47,6 +47,29 @@ Mode 13 uses a separate slot, as selected by the original setter's branch table.
 
 This connects original property data to another native initialization consumer. It does not determine which menu selection produces each internal mode, or establish a valid RAW buffer, completed frame or recorder binding.
 
+## Registered descriptor readers and geometry consumers
+
+The dual-record experiment now retains those exact native pointer stores and executes three real descriptor readers against them: `0xFE353DF4` for modes 0–7, `0xFE353E72` for mode 12, and `0xFE353EE8` for mode 13. Six original descriptors pass their nonzero-width checks and return their original property pointers with the stack restored. Modes 0, 2, 4 and 7 reach Canon's diagnostic path because their original width field is zero. Those four executions stop before logger `0xFE3CE0FC`; neither the logger nor the later assertion is stubbed or executed, and no successful descriptor return is claimed.
+
+The real geometry reader `0xFE353F46` then executes completely for each of the six accepted descriptors. It selects the same readers through native calls and writes six unsigned 16-bit output words:
+
+| Supplied internal mode | Geometry words 0–3 | Words 4–5 |
+| --- | --- | --- |
+| 1 | 80, 22, 2016, 804 | 3, 5 |
+| 3 | 80, 22, 2016, 446 | 3, 9 |
+| 5 | 80, 22, 2016, 1130 | 3, 3 |
+| 6 | 80, 22, 2016, 682 | 3, 5 |
+| 13 | 80, 22, 2240, 1536 | 1, 1 |
+| 12 | 80, 21, 2240, 1537 | 1, 1 |
+
+Expected results are checked independently from the original descriptor fields. For ordinary modes, words 0/1 are differences between descriptor fields at offsets 12/8 and 14/10; words 2/3 subtract those differences and header adjustments from the stored dimensions. Words 4/5 come from descriptor offsets 0/2. Modes 12/13 use their separate descriptor layout and set words 4/5 to one. Intermediate results are stored as unsigned 16-bit values, as in the native code.
+
+The required header pointer is published by a **separate** native metadata slice `0xFE354E88`–`0xFE354E98`, given the lookup pointer plus six bytes and metadata base checked against the original ROM literal. That slice stores the pointer at `0x271E8` and copies two header fields into native state. Its second input is supplied as zero and is unused by the checked geometry readers. The full metadata initializer, its other property requests and its later processing remain unexecuted. Ordinary geometry reads the header adjustments at offsets 52/54 of that published pointer; no additional geometry constants are supplied.
+
+Finally, six complete calls to `0xFE358FE0` consume the geometry reader's outputs. With supplied input coordinates (7, 11), native output is (21, 55), (21, 99), (21, 33), (21, 55), (7, 11) and (7, 11), respectively. This establishes words 4/5 as multipliers in this caller. It does not establish their sensor sampling meaning, a camera-menu mapping, or output recording resolution. In particular, the four leading geometry words above must not be presented as verified usable RAW dimensions.
+
+All consumers reuse the tables populated by the native initializer; no descriptor pointers are reseeded between registration and reads. The geometry output is restricted to twelve scratch bytes, tables must remain unchanged, and successful calls must restore their stack. Diagnostic/geometry/coordinate calls each have a 256-instruction/0.5-second bound; header publication has a 32-instruction/0.5-second bound. This adds a concrete property-to-geometry consumer contract while RAW writer configuration and whole-frame ownership remain separate open questions.
+
 ## Source and mode-specific dimensions
 
 The native prefix calls the real primary context getters `0xFE418752` and `0xFE4187E6`. The supplied manager is initialized and its current index selects a supplied context through the original seven-entry table. The current context's offset 12 selects the dump-mode branch. These are fixture states, not observed camera modes.

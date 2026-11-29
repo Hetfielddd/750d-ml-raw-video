@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Executed native readers against the original descriptors registered by the checked initializer. Six nonzero-width descriptors return successfully; four zero-width defaults stop before Canon's diagnostic logger. Six complete geometry calls and six complete coordinate-multiplier calls verify downstream use without reseeding the pointer tables. Header publication remains a separate bounded slice, and live mode/sensor interpretation is open. [Descriptor consumers](750d-raw-dump.md#registered-descriptor-readers-and-geometry-consumers).
+
 - Connected `lv_raw_dump` to the real native property service with no property-output substitution. All 55 cases execute the registry/package/getter chain against a supplied registry and the original read-only property record. A separate initializer slice consumes the native lookup pointer and registers ten mode descriptors through the actual setter. Mode 13 uses a separate slot; live menu mapping remains open. [Connected lookup and registration](750d-raw-dump.md#connected-dump-to-property-service).
 
 - Executed the original Canon property-package getter on the identified 750D update property record. Five native lookups verify RAW property `0x30039`, neighboring entries and absent-property/group errors. All 55 dump decisions also pass using its original payload rather than synthetic dimensions. These are firmware defaults; live mode selection and pixels remain unverified. [Original property lookup](750d-raw-dump.md#original-firmware-property-lookup).

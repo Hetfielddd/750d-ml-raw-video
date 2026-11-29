@@ -6,6 +6,8 @@ Research into adding RAW video recording to Magic Lantern on the Canon EOS 750D 
 
 ## Current progress
 
+- Native descriptor readers now consume the ten registered original-property pointers. Six pass their width checks and execute geometry calculation plus a complete coordinate-multiplier caller; four zero-width defaults reach a diagnostic boundary. This qualifies a property-to-geometry contract, while sensor sampling, live menu selection and RAW frame ownership remain unverified. [Descriptor consumers](docs/750d-raw-dump.md#registered-descriptor-readers-and-geometry-consumers).
+
 - Canon's RAW dump caller now executes the actual property-service chain against the identified update data, with a supplied registry. All 55 decisions match the earlier original-property replay. A separate native initialization slice registers ten mode-descriptor pointers, including a distinct slot for mode 13. Live menu-mode selection and actual pixels remain unverified. [Connected property lookup](docs/750d-raw-dump.md#connected-dump-to-property-service).
 
 - Canon's existing `lv_raw_dump` path now provides a native source/size reference. PC checks trace its source to EVF word `0x26BEC` and mode-dependent property dimensions, stopping before file writing. Disabled-stream and zero-source controls still prepare a request, so this does not establish frame readiness. [Canon dump investigation](docs/750d-raw-dump.md).

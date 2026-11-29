@@ -193,6 +193,224 @@
       }
     ]
   },
+  "native_descriptor_consumers": {
+    "getter_checks": [
+      {
+        "internal_mode": 0,
+        "getter": "0xfe353df4",
+        "default_width": 0,
+        "returned_descriptor": false,
+        "stopped_before_diagnostic": true
+      },
+      {
+        "internal_mode": 1,
+        "getter": "0xfe353df4",
+        "default_width": 2096,
+        "returned_descriptor": true,
+        "stopped_before_diagnostic": false
+      },
+      {
+        "internal_mode": 2,
+        "getter": "0xfe353df4",
+        "default_width": 0,
+        "returned_descriptor": false,
+        "stopped_before_diagnostic": true
+      },
+      {
+        "internal_mode": 3,
+        "getter": "0xfe353df4",
+        "default_width": 2096,
+        "returned_descriptor": true,
+        "stopped_before_diagnostic": false
+      },
+      {
+        "internal_mode": 4,
+        "getter": "0xfe353df4",
+        "default_width": 0,
+        "returned_descriptor": false,
+        "stopped_before_diagnostic": true
+      },
+      {
+        "internal_mode": 5,
+        "getter": "0xfe353df4",
+        "default_width": 2096,
+        "returned_descriptor": true,
+        "stopped_before_diagnostic": false
+      },
+      {
+        "internal_mode": 6,
+        "getter": "0xfe353df4",
+        "default_width": 2096,
+        "returned_descriptor": true,
+        "stopped_before_diagnostic": false
+      },
+      {
+        "internal_mode": 7,
+        "getter": "0xfe353df4",
+        "default_width": 0,
+        "returned_descriptor": false,
+        "stopped_before_diagnostic": true
+      },
+      {
+        "internal_mode": 13,
+        "getter": "0xfe353ee8",
+        "default_width": 2320,
+        "returned_descriptor": true,
+        "stopped_before_diagnostic": false
+      },
+      {
+        "internal_mode": 12,
+        "getter": "0xfe353e72",
+        "default_width": 2320,
+        "returned_descriptor": true,
+        "stopped_before_diagnostic": false
+      }
+    ],
+    "geometry_reader": "0xfe353f46",
+    "geometry_checks": [
+      {
+        "internal_mode": 1,
+        "output_u16_words": [
+          80,
+          22,
+          2016,
+          804,
+          3,
+          5
+        ]
+      },
+      {
+        "internal_mode": 3,
+        "output_u16_words": [
+          80,
+          22,
+          2016,
+          446,
+          3,
+          9
+        ]
+      },
+      {
+        "internal_mode": 5,
+        "output_u16_words": [
+          80,
+          22,
+          2016,
+          1130,
+          3,
+          3
+        ]
+      },
+      {
+        "internal_mode": 6,
+        "output_u16_words": [
+          80,
+          22,
+          2016,
+          682,
+          3,
+          5
+        ]
+      },
+      {
+        "internal_mode": 13,
+        "output_u16_words": [
+          80,
+          22,
+          2240,
+          1536,
+          1,
+          1
+        ]
+      },
+      {
+        "internal_mode": 12,
+        "output_u16_words": [
+          80,
+          21,
+          2240,
+          1537,
+          1,
+          1
+        ]
+      }
+    ],
+    "header_pointer_payload_offset": 6,
+    "coordinate_multiplier": "0xfe358fe0",
+    "coordinate_checks": [
+      {
+        "internal_mode": 1,
+        "supplied_coordinates": [
+          7,
+          11
+        ],
+        "native_output_coordinates": [
+          21,
+          55
+        ]
+      },
+      {
+        "internal_mode": 3,
+        "supplied_coordinates": [
+          7,
+          11
+        ],
+        "native_output_coordinates": [
+          21,
+          99
+        ]
+      },
+      {
+        "internal_mode": 5,
+        "supplied_coordinates": [
+          7,
+          11
+        ],
+        "native_output_coordinates": [
+          21,
+          33
+        ]
+      },
+      {
+        "internal_mode": 6,
+        "supplied_coordinates": [
+          7,
+          11
+        ],
+        "native_output_coordinates": [
+          21,
+          55
+        ]
+      },
+      {
+        "internal_mode": 13,
+        "supplied_coordinates": [
+          7,
+          11
+        ],
+        "native_output_coordinates": [
+          7,
+          11
+        ]
+      },
+      {
+        "internal_mode": 12,
+        "supplied_coordinates": [
+          7,
+          11
+        ],
+        "native_output_coordinates": [
+          7,
+          11
+        ]
+      }
+    ],
+    "metadata_publication_slice": [
+      "0xfe354e88",
+      "0xfe354e98"
+    ],
+    "entire_metadata_initializer_executed": false
+  },
   "dump_replay": {
     "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
     "passed": true,

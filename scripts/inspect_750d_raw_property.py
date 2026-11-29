@@ -28,7 +28,7 @@ def inspect(main_data, property_data):
                                    UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
                                    UC_ARM_REG_R4, UC_ARM_REG_SP, UC_ARM_REG_LR)
     base, package, output, stack, stop = 0xfe0a0000, 0xfdcc0000, 0x100000, 0x10d000, 0x10f000
-    cases, registration = [], None
+    cases, registration, consumers = [], None, None
     # Neighbor properties check real record traversal; absent IDs check both
     # property and group sentinel paths without supplying their return values.
     for property_id, expected_offset, expected_size in (
@@ -49,6 +49,7 @@ def inspect(main_data, property_data):
         boundary = stop
         ranges = ((0xfe445f4c, 0xfe445fd4), (0xfe44a03a, 0xfe44a05a))
         table_slots = {}
+        state_slots = {}
 
         def code_guard(emulator, address, size, _):
             if address == boundary:
@@ -63,13 +64,17 @@ def inspect(main_data, property_data):
                 reads.append(address - package)
             elif not (base <= address < address + size <= base + len(main_data)
                       or stack - 4096 <= address < address + size <= stack
-                      or output <= address < address + size <= output + 8):
+                      or output <= address < address + size <= output + 8
+                      or (address in table_slots and size == 4)
+                      or (address == 0x271e8 and size == 4)):
                 errors.append(f'Unexpected package read {address:#x}/{size}')
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
             if address in table_slots and size == 4:
                 table_writes.append((address, _value))
+                return
+            if state_slots.get(address) == size:
                 return
             if not (stack - 4096 <= address < address + size <= stack
                     or output <= address < address + size <= output + 8):
@@ -132,6 +137,105 @@ def inspect(main_data, property_data):
                             'descriptor_registrations': [
                                 {'internal_mode': mode, 'property_payload_offset': offset,
                                  'table_slot': hex(slot(mode))} for mode, offset in descriptors]}
+            # Read the actual registered descriptors without reseeding tables.
+            # Zero-width defaults stop before the original diagnostic logger;
+            # they must not be converted into successful descriptor returns.
+            ranges += ((0xfe353df4, 0xfe353e72), (0xfe353e72, 0xfe353ee8),
+                       (0xfe353ee8, 0xfe353f46), (0xfe3591a2, 0xfe3591b2),
+                       (0xfe353f46, 0xfe353fe2))
+            getter_checks = []
+            for mode, offset in descriptors:
+                getter = 0xfe353df4 if mode < 8 else 0xfe353e72 if mode == 12 else 0xfe353ee8
+                width_offset = 4 if mode < 8 else 0
+                width = struct.unpack_from('<H', property_data, 0x98c68 + offset + width_offset)[0]
+                boundary = stop if width else 0xfe3ce0fc
+                returned.clear()
+                for reg, value in ((UC_ARM_REG_R0, mode), (UC_ARM_REG_SP, stack),
+                                   (UC_ARM_REG_LR, stop | 1)):
+                    uc.reg_write(reg, value)
+                uc.emu_start(getter | 1, base + len(main_data), count=256, timeout=500_000)
+                if errors or returned != [True]:
+                    raise RuntimeError(f'Incomplete descriptor reader: {errors}/{returned}')
+                if width and (uc.reg_read(UC_ARM_REG_R0) != package + 0x98c68 + offset
+                              or uc.reg_read(UC_ARM_REG_SP) != stack):
+                    raise RuntimeError('Wrong native descriptor return')
+                getter_checks.append({'internal_mode': mode, 'getter': hex(getter),
+                                      'default_width': width, 'returned_descriptor': bool(width),
+                                      'stopped_before_diagnostic': not bool(width)})
+            # This separate publication fragment uses the original header
+            # pointer (payload + 6). The full metadata initializer is omitted.
+            state_slots = {0x271e8: 4, 0x271ec: 4, 0x271fc: 2, 0x271fe: 2}
+            ranges += ((0xfe354e88, 0xfe354e98),)
+            header = pointer + 6
+            boundary = 0xfe354e98
+            returned.clear()
+            from unicorn.arm_const import UC_ARM_REG_R6
+            if struct.unpack_from('<I', main_data, 0xfe355090 - base)[0] != 0x271b8:
+                raise RuntimeError('Unexpected native geometry metadata base')
+            for reg, value in ((UC_ARM_REG_R0, header), (UC_ARM_REG_R1, 0),
+                               (UC_ARM_REG_R6, 0x271b8), (UC_ARM_REG_SP, stack)):
+                uc.reg_write(reg, value)
+            uc.emu_start(0xfe354e89, base + len(main_data), count=32, timeout=500_000)
+            if errors or returned != [True] or struct.unpack('<I', uc.mem_read(0x271e8, 4))[0] != header:
+                raise RuntimeError('Native geometry header publication failed')
+            if bytes(uc.mem_read(0x271fc, 4)) != property_data[0x98c68 + 18:0x98c68 + 22]:
+                raise RuntimeError('Native geometry header fields were not published')
+            # Existing code hooks retain a strict allowlist of twelve output
+            # bytes. Result formulas are checked independently on the host.
+            state_slots = {output + 0x100 + index * 2: 2 for index in range(6)}
+            crop_checks = []
+            for mode, offset in descriptors:
+                width = struct.unpack_from('<H', property_data, 0x98c68 + offset + (4 if mode < 8 else 0))[0]
+                if not width:
+                    continue
+                words = struct.unpack_from('<8H', property_data, 0x98c68 + offset)
+                if mode < 8:
+                    w, h = words[6] - words[4], words[7] - words[5]
+                    margin_x, margin_y = struct.unpack_from('<HH', property_data, 0x98c68 + 6 + 52)
+                    expected = [w, h, words[2] - margin_x - w,
+                                words[3] - margin_y - h, words[0], words[1]]
+                else:
+                    w, h = words[4] - words[2], words[5] - words[3]
+                    expected = [w, h, words[0] - w, words[1] - h, 1, 1]
+                expected = [value & 0xffff for value in expected]
+                uc.mem_write(output + 0x100, b'\xa5' * 12)
+                boundary = stop
+                returned.clear()
+                for reg, value in ((UC_ARM_REG_R0, output + 0x100), (UC_ARM_REG_R1, mode),
+                                   (UC_ARM_REG_SP, stack), (UC_ARM_REG_LR, stop | 1)):
+                    uc.reg_write(reg, value)
+                uc.emu_start(0xfe353f47, base + len(main_data), count=256, timeout=500_000)
+                actual = list(struct.unpack('<6H', uc.mem_read(output + 0x100, 12)))
+                if errors or returned != [True] or actual != expected or uc.reg_read(UC_ARM_REG_SP) != stack:
+                    raise RuntimeError(f'Wrong native geometry result: {mode}/{errors}/{actual}/{expected}')
+                crop_checks.append({'internal_mode': mode, 'output_u16_words': actual})
+            # A real caller multiplies supplied coordinates by the final two
+            # geometry words. Run its complete function with a fifth stack arg.
+            ranges += ((0xfe358fe0, 0xfe359004),)
+            scale_checks = []
+            for geometry in crop_checks:
+                mode = geometry['internal_mode']
+                call_sp = stack - 16
+                uc.mem_write(call_sp, struct.pack('<I', mode))
+                returned.clear()
+                for reg, value in ((UC_ARM_REG_R0, output + 0x100), (UC_ARM_REG_R1, output + 0x102),
+                                   (UC_ARM_REG_R2, 7), (UC_ARM_REG_R3, 11),
+                                   (UC_ARM_REG_SP, call_sp), (UC_ARM_REG_LR, stop | 1)):
+                    uc.reg_write(reg, value)
+                uc.emu_start(0xfe358fe1, base + len(main_data), count=256, timeout=500_000)
+                actual = list(struct.unpack('<2H', uc.mem_read(output + 0x100, 4)))
+                expected = [7 * geometry['output_u16_words'][4], 11 * geometry['output_u16_words'][5]]
+                if errors or returned != [True] or actual != expected or uc.reg_read(UC_ARM_REG_SP) != call_sp:
+                    raise RuntimeError('Native coordinate multiplier did not preserve the geometry contract')
+                scale_checks.append({'internal_mode': mode, 'supplied_coordinates': [7, 11],
+                                     'native_output_coordinates': actual})
+            if table_writes != expected_writes:
+                raise RuntimeError('A descriptor consumer rewrote a registered pointer')
+            consumers = {'getter_checks': getter_checks, 'geometry_reader': '0xfe353f46',
+                         'geometry_checks': crop_checks, 'header_pointer_payload_offset': 6,
+                         'coordinate_multiplier': '0xfe358fe0', 'coordinate_checks': scale_checks,
+                         'metadata_publication_slice': ['0xfe354e88', '0xfe354e98'],
+                         'entire_metadata_initializer_executed': False}
     payload = property_data[0x98c68:0x98c68 + 0xee4]
     replay = dump_probe(main_data, geometry_payload=payload)
     connected_replay = dump_probe(main_data, property_record=property_data)
@@ -148,6 +252,7 @@ def inspect(main_data, property_data):
             'package_getter': '0xfe445f4c', 'package_argument_offset': 8,
             'lookup_cases': cases, 'firmware_default_geometry': dimensions,
             'native_mode_registration': registration,
+            'native_descriptor_consumers': consumers,
             'dump_replay': replay, 'connected_dump_replay': connected_replay,
             'higher_level_property_registry_executed': True,
             'property_registry_state_supplied': True, 'property_registry_constructor_executed': False,
