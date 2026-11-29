@@ -1,0 +1,310 @@
+{
+  "passed": true,
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "cases": [
+    {
+      "case": "original_table_mode_1",
+      "supplied_context_mode": 1,
+      "requested_route": 0,
+      "supplied_bank": 0,
+      "original_signed_profile_fields": [
+        1600,
+        638,
+        200,
+        80
+      ],
+      "profile_offsets_read": [
+        176,
+        184,
+        92,
+        96
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        200,
+        80,
+        1600,
+        638,
+        1543503872,
+        1543504896,
+        1543505920,
+        1543506944
+      ],
+      "published_u32_words": [
+        200,
+        80,
+        1600,
+        638,
+        1543503872,
+        1543504896,
+        1543505920,
+        1543506944
+      ],
+      "native_property_30039_selection_keys": [
+        3,
+        5
+      ],
+      "property_30039_reads_offset_size": [
+        [
+          120,
+          2
+        ],
+        [
+          122,
+          2
+        ]
+      ],
+      "property_3002c_lut_reads_offset_size": [
+        [
+          1798,
+          2
+        ]
+      ]
+    },
+    {
+      "case": "original_table_mode_3",
+      "supplied_context_mode": 3,
+      "requested_route": 0,
+      "supplied_bank": 1,
+      "original_signed_profile_fields": [
+        1600,
+        354,
+        200,
+        43
+      ],
+      "profile_offsets_read": [
+        176,
+        184,
+        116,
+        120
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        200,
+        43,
+        1600,
+        354,
+        1543512064,
+        1543513088,
+        1543514112,
+        1543515136
+      ],
+      "published_u32_words": [
+        200,
+        43,
+        1600,
+        354,
+        1543512064,
+        1543513088,
+        1543514112,
+        1543515136
+      ],
+      "native_property_30039_selection_keys": [
+        3,
+        9
+      ],
+      "property_30039_reads_offset_size": [
+        [
+          184,
+          2
+        ],
+        [
+          186,
+          2
+        ]
+      ],
+      "property_3002c_lut_reads_offset_size": [
+        [
+          1818,
+          2
+        ]
+      ]
+    },
+    {
+      "case": "original_table_mode_5",
+      "supplied_context_mode": 5,
+      "requested_route": 0,
+      "supplied_bank": 0,
+      "original_signed_profile_fields": [
+        1600,
+        1062,
+        196,
+        29
+      ],
+      "profile_offsets_read": [
+        176,
+        184,
+        100,
+        104
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        196,
+        29,
+        1600,
+        1062,
+        1543503872,
+        1543504896,
+        1543505920,
+        1543506944
+      ],
+      "published_u32_words": [
+        196,
+        29,
+        1600,
+        1062,
+        1543503872,
+        1543504896,
+        1543505920,
+        1543506944
+      ],
+      "native_property_30039_selection_keys": [
+        3,
+        3
+      ],
+      "property_30039_reads_offset_size": [
+        [
+          248,
+          2
+        ],
+        [
+          250,
+          2
+        ]
+      ],
+      "property_3002c_lut_reads_offset_size": [
+        [
+          1796,
+          2
+        ]
+      ]
+    },
+    {
+      "case": "original_table_mode_6",
+      "supplied_context_mode": 6,
+      "requested_route": 0,
+      "supplied_bank": 1,
+      "original_signed_profile_fields": [
+        1600,
+        638,
+        200,
+        80
+      ],
+      "profile_offsets_read": [
+        176,
+        184,
+        92,
+        96
+      ],
+      "native_admitted": true,
+      "produced_u32_words": [
+        1,
+        200,
+        80,
+        1600,
+        638,
+        1543512064,
+        1543513088,
+        1543514112,
+        1543515136
+      ],
+      "published_u32_words": [
+        200,
+        80,
+        1600,
+        638,
+        1543512064,
+        1543513088,
+        1543514112,
+        1543515136
+      ],
+      "native_property_30039_selection_keys": [
+        3,
+        5
+      ],
+      "property_30039_reads_offset_size": [
+        [
+          280,
+          2
+        ],
+        [
+          282,
+          2
+        ]
+      ],
+      "property_3002c_lut_reads_offset_size": [
+        [
+          1798,
+          2
+        ]
+      ]
+    }
+  ],
+  "scalar_cpu_model": "Cortex-A15 (integer division support; not a camera emulator)",
+  "producer": "0xfe2ce954",
+  "geometry_provider": "0xfe2ce600",
+  "profile_extractor": "0xfe479d3c",
+  "logger_executed": false,
+  "logger_cut": true,
+  "profile_and_history_state_supplied": false,
+  "original_property_to_profile_binding_validated": true,
+  "mode_12_special_branch_executed": false,
+  "pixels_or_lease_validated": false,
+  "camera_binding_enabled": false,
+  "property_record_sha256": "5b10b12e4830d567d3df5c771aab60e92f0d79df119661baaba937d9732e8575",
+  "original_properties": [
+    {
+      "id": "0x30038",
+      "payload_offset": 576848,
+      "payload_length": 48912
+    },
+    {
+      "id": "0x3002c",
+      "payload_offset": 80932,
+      "payload_length": 2240
+    },
+    {
+      "id": "0x30002",
+      "payload_offset": 56292,
+      "payload_length": 24632
+    },
+    {
+      "id": "0x30039",
+      "payload_offset": 625768,
+      "payload_length": 3812
+    }
+  ],
+  "native_profile_property_slice": [
+    "0xfe2ce1c2",
+    "0xfe2ce1f6"
+  ],
+  "native_bank_publication_slice": [
+    "0xfe2ce166",
+    "0xfe2ce1c2"
+  ],
+  "continuous_post_allocation_execution": true,
+  "native_bank_pointer_count": 16,
+  "registry_and_history_state_supplied": true,
+  "live_profile_selection_validated": false,
+  "entire_hist_initializer_executed": false,
+  "allocation_executed": false,
+  "alternate_geometry_executed": true,
+  "native_parameter_setter": "0xfe2ce2c0",
+  "native_table_selector": "0xfe49e0fc",
+  "native_arm_memcpy_executed": true,
+  "supplied_context_fields": {
+    "frame_key": 7,
+    "state_4": 0,
+    "state_8": 0,
+    "state_16": 0,
+    "state_20": 0,
+    "selector_36": 99,
+    "state_44": 0,
+    "direct_branch_56": 0,
+    "state_3956": 0
+  },
+  "live_mode_to_menu_mapping_validated": false
+}

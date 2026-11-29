@@ -7,6 +7,7 @@ Research into adding RAW video recording to Magic Lantern on the Canon EOS 750D 
 ## Current progress
 
 - The HIST profile is now loaded by native initialization from original property `0x30038`; three dual-record cases carry its signed defaults through the real producer and publisher. Native initialization also builds the bank pointers. Live context selection, sensor packing and usable recording dimensions remain unverified. [Original profile binding](docs/750d-raw-geometry-source.md#original-hist-profile-property).
+- The alternative HIST geometry branch now derives mode keys from original `0x30039`, selects an index through `0x3002C`, and copies the geometry entry from `0x30038` with native ARM code. Four internal-state cases reach the publisher unchanged. Live mode mapping, sensor pixels and buffer ownership remain unverified. [Alternative geometry](docs/750d-raw-geometry-source.md#alternative-geometry-from-three-original-properties).
 
 - Traced the full-mask timer notification back through the native Vtimer callback slot and IRQ-326 preparation. Four cases show that this separate path can satisfy the actual start-gate decision without reading RAW state or channel registers. Timer timing and frame ownership remain unverified. [Vtimer source](docs/750d-timer-irq-source.md).
 

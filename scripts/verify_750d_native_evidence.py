@@ -66,6 +66,12 @@ def main():
         from probe_750d_raw_dump import probe as dump_probe
         from probe_750d_raw_geometry_source import probe as geometry_source_probe
         properties = args.property_record.read_bytes()
+        try:
+            geometry_source_probe(data, alternate_geometry=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Alternate geometry accepted a missing property record')
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
@@ -73,7 +79,9 @@ def main():
                             (data, b''), (data, bytes(changed_properties))):
             for operation in (lambda: inspect(code, table),
                               lambda: dump_probe(code, property_record=table),
-                              lambda: geometry_source_probe(code, property_record=table)):
+                              lambda: geometry_source_probe(code, property_record=table),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True)):
                 try:
                     operation()
                 except ValueError:
@@ -90,6 +98,11 @@ def main():
             raise RuntimeError('Original RAW profile replay differs from saved evidence')
         report['raw_profile'] = {'evidence_matches': True,
                                  'both_record_length_and_hash_rejections': True}
+        expected_alternate = json.loads((root / 'docs/evidence/750d-raw-alternate-geometry.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True) != expected_alternate:
+            raise RuntimeError('Original alternate geometry replay differs from saved evidence')
+        report['raw_alternate_geometry'] = {'evidence_matches': True,
+                                            'both_record_length_and_hash_rejections': True}
     print(json.dumps(report, indent=2))
 
 

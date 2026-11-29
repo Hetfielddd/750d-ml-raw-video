@@ -21,7 +21,30 @@ These are defaults forwarded under the tested context state, **not verified usab
 
 The native post-allocation continuation starts at `0xFE2CE166`, publishes the HIST bank pointers from a supplied allocation-base marker, and runs continuously through all four property lookups to `0xFE2CE1F6`. The checked input banks contain pointers at base+[0,1024,2048,3072] and base+[8192,9216,10240,11264]. These pointer stores remain intact through producer execution; bank zero and bank one are checked. The nearby original allocation request is for 16,384 bytes, but allocation and buffer contents are not executed. These banks must not be treated as qualified RAW image buffers or confused with the separate RAW destination at EVF word `0x26BEC`.
 
-The three-case dual-record replay is saved separately in [original-profile evidence](evidence/750d-raw-profile.json). It removes the supplied-profile-pointer and supplied-profile-field assumptions for this branch. Manager mode, history selection, direct-extraction condition and bank selection remain supplied, so live profile selection and the alternative geometry path are still open.
+The three-case dual-record replay is saved separately in [original-profile evidence](evidence/750d-raw-profile.json). It removes the supplied-profile-pointer and supplied-profile-field assumptions for this branch. Manager mode, history selection, direct-extraction condition and bank selection remain supplied, so live profile selection remains open. The alternative path is now covered separately below.
+
+## Alternative geometry from three original properties
+
+With supplied history-context +56 equal to zero, the producer uses `0xFE479D3C` instead of the direct four-field extractor. A four-case replay now connects three original properties through native code, without host geometry or selection-key writes:
+
+1. The original initialization continuation publishes the four property pointers and sixteen HIST bank pointers, as above.
+2. The complete parameter setter `0xFE2CE2C0` calls the actual history getter and reads two unsigned halfwords from original property `0x30039`. It writes the resulting selection keys at HIST+172/+174 and initializes the other tested selector fields.
+3. Alternative provider `0xFE479D3C` reads the profile classification fields and calls native selector `0xFE49E0FC`. The selector matches a row in original property `0x3002C` and reads its unsigned-halfword lookup index.
+4. The provider uses that index to select an eight-byte entry at original property `0x30038` offset 92+8×index. The actual ARM memcpy implementation, reached through its original import, copies the entry. Native sign extension and rearrangement produce the EVF fields.
+5. The existing producer, caller continuation and publisher preserve those parameters and the native HIST bank pointers.
+
+| Supplied internal context mode | Native 0x30039 keys | 0x3002C matched row / lookup index | Produced width × height | Packing/control | Format selector |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 3, 5 | 1 / 0 | 1600 × 638 | 200 | 80 |
+| 3 | 3, 9 | 11 / 3 | 1600 × 354 | 200 | 43 |
+| 5 | 3, 3 | 0 / 1 | 1600 × 1062 | 196 | 29 |
+| 6 | 3, 5 | 1 / 0 | 1600 × 638 | 200 | 80 |
+
+These are processing parameters under supplied internal states, **not verified recording resolutions, pixel depths, or mappings to camera menu modes**. The bank words are still HIST allocation markers, not validated sensor buffers. The supplied context has frame key 7, mode as listed, selector +36 equal to 99, and other consumed state fields zero. Selector 99 takes the native default-class branch; it is not asserted to be an actual camera mode. The route classifier state, bank byte, registry and history-ring linkage remain fixtures. Mode 12, region overrides, alternate classifier states and runtime property changes are outside this replay.
+
+Read provenance is checked exactly: the two `0x30039` accesses are at 88+32×mode and two bytes later; the `0x3002C` lookup access is at 1796+2×matched-row; the `0x30038` accesses are 176, 184, 92+8×index and 96+8×index. The chosen row and index differ in the supplied mode-3 and mode-5 cases. The native parameter setter returns with its stack restored. Its writes are limited to the reviewed HIST parameter words/halfwords. The ARM memcpy pages are mapped read/execute from the identified main record's copied runtime image; no replacement copy function is supplied.
+
+[Four-case alternative-geometry evidence](evidence/750d-raw-alternate-geometry.json) contains derived metadata only. The dual-record verifier also checks this report and rejects missing, wrong-size or wrong-hash property input.
 
 ## Producer and field provenance
 
@@ -63,6 +86,7 @@ The negative cases establish that dimensions or leftover scratch values must not
 ```sh
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin
 python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin --alternate-geometry
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin --property-record /private/750d-analysis/record-03.bin
 ```
@@ -71,6 +95,6 @@ The experiment requires Unicorn 2.1.4 and the hash-identified 750D 1.1.0 main-co
 
 The dual-record initialization continuation permits only its sixteen bank-pointer words and four property-pointer words in HIST state, plus the native/supplied stack. Both bank arrays are checked. This continuation has a 20,000-instruction/0.5-second bound. The produced profile/bank pointers are verified before the producer is entered; the supplied-profile synthetic block is not populated in this variant. The optional verifier checks wrong-size and wrong-hash rejection for both records and compares the saved original-profile report without rewriting it.
 
-The logger cut, supplied manager/history/registry and branch conditions, separately entered initialization/caller stages, excluded mode-12 branch and excluded alternative geometry provider remain explicit limits. No complete HIST initializer or EVF handler, asynchronous delivery, driver start, sensor DMA, pixel access or buffer lease is tested here. Camera bindings remain disabled and the camera/SD card are untouched. [Original synthetic evidence](evidence/750d-raw-geometry-source.json).
+The logger cut, supplied manager/history/registry and branch conditions, separately entered initialization/caller stages, excluded mode-12 branch and untested alternative-provider overrides remain explicit limits. No complete HIST initializer or EVF handler, asynchronous delivery, driver start, sensor DMA, pixel access or buffer lease is tested here. Camera bindings remain disabled and the camera/SD card are untouched. [Original synthetic evidence](evidence/750d-raw-geometry-source.json).
 
-The original property binding at HIST manager+112 is now checked for the direct-extraction branch. The next missing format link is the live context selection: when that branch is used, how the alternative profile/geometry path derives its values, and whether the runtime property service selects or changes data differently from the supplied original-update registry.
+The original property binding and both checked geometry branches now execute from original tables. The next missing format links are live context/branch selection, the sensor meaning of the resulting processing parameters, and whether the runtime property service selects or changes data differently from the supplied original-update registry. These experiments do not establish frame identity, cache visibility or the safe copy interval.

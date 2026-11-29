@@ -2,7 +2,8 @@
 """Trace the native HIST parameter producer into the EVF RAW publisher.
 
 The default replay supplies a profile; an identified property record enables
-native profile lookup and bank publication. History/registry state are fixtures.
+native profile lookup and bank publication. Its optional alternate branch also
+executes native parameter setup and table selection. History/registry state are fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
 """
@@ -16,12 +17,14 @@ from decrypt_750d_fir import MAIN_SHA256
 from probe_750d_raw_dump import PROPERTY_SHA256
 
 
-def probe(data, *, property_record=None):
+def probe(data, *, property_record=None, alternate_geometry=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
             or hashlib.sha256(property_record).hexdigest() != PROPERTY_SHA256):
         raise ValueError('Expected the identified 750D 1.1.0 property record')
+    if alternate_geometry and property_record is None:
+        raise ValueError('Alternate geometry requires the identified property record')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -50,12 +53,24 @@ def probe(data, *, property_record=None):
         fields = struct.unpack_from('<4h', property_record, original_properties[0]['payload_offset'] + 168)
         definitions = tuple((f'original_profile_mode_{mode}_bank_{bank}', mode, 0, bank, fields)
                             for mode, bank in ((1, 0), (3, 1), (13, 0)))
+        if alternate_geometry:
+            definitions = tuple((f'original_table_mode_{mode}', mode, 0, bank, values)
+                                for mode, bank, values in (
+                                    (1, 0, (1600, 638, 200, 80)),
+                                    (3, 1, (1600, 354, 200, 43)),
+                                    (5, 0, (1600, 1062, 196, 29)),
+                                    (6, 1, (1600, 638, 200, 80))))
     results = []
     for name, mode, requested_route, bank, fields in definitions:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A15)
         uc.mem_map(base, (len(data) + 4095) & ~4095, UC_PROT_READ | UC_PROT_EXEC)
         uc.mem_write(base, data)
+        if alternate_geometry:
+            # Original ARM memcpy pages from the copied runtime image.
+            for runtime, source in ((0x80006000, 0xfed620c8), (0x80007000, 0xfed630c8)):
+                uc.mem_map(runtime, 4096, UC_PROT_READ | UC_PROT_EXEC)
+                uc.mem_write(runtime, data[source - base:source - base + 4096])
         for address, size in ((caller, 0xe000), (0x26000, 4096), (0x2b000, 4096),
                               (0x43000, 4096), (0x6b000, 4096)):
             uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
@@ -92,7 +107,9 @@ def probe(data, *, property_record=None):
             put(0x108000 + 52, 0)
         put(context, 7)
         put(context + 12, mode)
-        put(context + 56, 1)  # Native direct profile-field extraction branch.
+        put(context + 56, 0 if alternate_geometry else 1)
+        if alternate_geometry:
+            put(context + 36, 99)  # Out-of-range selector: native class zero.
         put(0x26a8c + 52, 7)
         put(0x4353c + 4, context)
         uc.mem_write(stack - 256, b'\xa5' * 256)
@@ -110,9 +127,16 @@ def probe(data, *, property_record=None):
                        (0xfe446d6a, 0xfe446e56), (0xfe4466a8, 0xfe4466ac),
                        (0xfe44a03a, 0xfe44a05a), (0xfe44a070, 0xfe44a086),
                        (0xfe44a090, 0xfe44a092))
+        if alternate_geometry:
+            ranges += ((0xfe2ce2c0, 0xfe2ce4a6), (0xfe2ce6ba, 0xfe2ce6c8),
+                       (0xfe479d3c, 0xfe479e18), (0xfe4249f2, 0xfe424a08),
+                       (0xfe49e064, 0xfe49e1a2), (0xfe3ce10c, 0xfe3ce110),
+                       (0x80006ff4, 0x80007314))
         reached, errors, field_reads, property_requests = [], [], [], []
+        selection_reads, lut_reads = [], []
         boundary = stop
         initializing = False
+        setting_parameters = False
 
         def code_guard(emulator, address, size, _):
             if address == 0xfe446d6a:
@@ -127,11 +151,22 @@ def probe(data, *, property_record=None):
         def read_guard(emulator, _access, address, size, _value, _):
             if profile <= address < profile + 256:
                 field_reads.append(address - profile)
+            if alternate_geometry:
+                selection = 0xfdcc0000 + original_properties[3]['payload_offset']
+                secondary = 0xfdcc0000 + original_properties[1]['payload_offset']
+                if selection <= address < selection + original_properties[3]['payload_length']:
+                    selection_reads.append([address - selection, size])
+                if secondary + 1796 <= address < secondary + 1828:
+                    lut_reads.append([address - secondary, size])
             if 0xd0000000 <= address < 0xe0000000:
                 errors.append(f'Unexpected physical read {address:#x}')
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if setting_parameters and (address - hist, size) in (
+                    (128, 4), (132, 2), (136, 4), (140, 4), (144, 4),
+                    (172, 2), (174, 2), (176, 4), (180, 4), (184, 4)):
+                return
             if initializing and size == 4 and address - hist in (
                     40, 44, 48, 52, 56, 60, 64, 68, 76, 80, 84, 88, 92, 96, 100, 104,
                     112, 116, 120, 124):
@@ -179,6 +214,21 @@ def probe(data, *, property_record=None):
             # left exactly as published by the native initialization slices.
             uc.mem_write(stack - 256, b'\xa5' * 256)
 
+        selection_keys = None
+        if alternate_geometry:
+            setting_parameters = True
+            uc.reg_write(UC_ARM_REG_R0, 7)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_LR, stop | 1)
+            run(0xfe2ce2c0, stop)
+            setting_parameters = False
+            selection_keys = list(struct.unpack('<2H', uc.mem_read(hist + 172, 4)))
+            if selection_keys != {1: [3, 5], 3: [3, 9], 5: [3, 3], 6: [3, 5]}[mode]:
+                raise RuntimeError('Wrong native property-derived selection keys')
+            if uc.reg_read(UC_ARM_REG_SP) != stack:
+                raise RuntimeError('HIST parameter setter did not restore the stack')
+            field_reads.clear()
+
         for reg, value in ((UC_ARM_REG_R0, caller + 104), (UC_ARM_REG_R1, requested_route),
                            (UC_ARM_REG_R2, 7), (UC_ARM_REG_R4, caller),
                            (UC_ARM_REG_SP, stack), (UC_ARM_REG_LR, stop | 1)):
@@ -200,6 +250,14 @@ def probe(data, *, property_record=None):
                 or uc.reg_read(UC_ARM_REG_R4) != caller):
             raise RuntimeError(f'{name}: wrong native producer output {produced}/{expected}')
         expected_reads = [168, 170, 172, 174] if admitted else []
+        if alternate_geometry:
+            index = {1: 0, 3: 3, 5: 1, 6: 0}[mode]
+            expected_reads = [176, 184, 92 + index * 8, 96 + index * 8]
+            offset = 88 + mode * 32
+            row = {1: 1, 3: 11, 5: 0, 6: 1}[mode]
+            if (selection_reads != [[offset, 2], [offset + 2, 2]]
+                    or lut_reads != [[1796 + row * 2, 2]]):
+                raise RuntimeError('Wrong original selection-table read provenance')
         if field_reads != expected_reads:
             raise RuntimeError('Wrong profile read provenance')
         # Actual caller continuation selects or bypasses the RAW field copy.
@@ -224,6 +282,10 @@ def probe(data, *, property_record=None):
                          else 'original_signed_profile_fields'): list(fields),
                         'profile_offsets_read': field_reads, 'native_admitted': admitted,
                         'produced_u32_words': produced, 'published_u32_words': published_fields})
+        if alternate_geometry:
+            results[-1]['native_property_30039_selection_keys'] = selection_keys
+            results[-1]['property_30039_reads_offset_size'] = selection_reads
+            results[-1]['property_3002c_lut_reads_offset_size'] = lut_reads
     report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
             'scalar_cpu_model': 'Cortex-A15 (integer division support; not a camera emulator)',
             'producer': '0xfe2ce954', 'geometry_provider': '0xfe2ce600',
@@ -243,6 +305,17 @@ def probe(data, *, property_record=None):
                        'profile_and_history_state_supplied': False,
                        'live_profile_selection_validated': False,
                        'entire_hist_initializer_executed': False, 'allocation_executed': False})
+    if alternate_geometry:
+        report.update({'alternate_geometry_executed': True,
+                       'profile_extractor': '0xfe479d3c',
+                       'native_parameter_setter': '0xfe2ce2c0',
+                       'native_table_selector': '0xfe49e0fc',
+                       'native_arm_memcpy_executed': True,
+                       'supplied_context_fields': {'frame_key': 7, 'state_4': 0,
+                           'state_8': 0, 'state_16': 0, 'state_20': 0,
+                           'selector_36': 99, 'state_44': 0, 'direct_branch_56': 0,
+                           'state_3956': 0},
+                       'live_mode_to_menu_mapping_validated': False})
     return report
 
 
@@ -250,9 +323,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
     parser.add_argument('--property-record', type=Path)
+    parser.add_argument('--alternate-geometry', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
-    print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
+                           alternate_geometry=args.alternate_geometry), indent=2))
 
 
 if __name__ == '__main__':
