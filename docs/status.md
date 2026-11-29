@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Connected the full-mask timer callback to its real registration slot, IRQ-326 preparation and Vtimer handler. Four native cases execute the timer-register helper and event update, then reuse the same event object in the native ALL-bit decision. Only the enabled real callback satisfies that gate; RAW state and channel registers are not consulted. Physical timing and completed-frame ownership remain open. [Vtimer source](750d-timer-irq-source.md).
+
 - Executed the native HIST producer of the EVF RAW fields through actual context lookup/profile extraction, an explicit logger cut, caller admission and the real publisher. Five supplied states identify signed field order, two banks, a mode-13 rejection, route mismatch and an admitted negative width. Original property binding, valid live configuration and frame readiness remain open. [Native geometry source](750d-raw-geometry-source.md).
 
 - Executed native readers against the original descriptors registered by the checked initializer. Six nonzero-width descriptors return successfully; four zero-width defaults stop before Canon's diagnostic logger. Six complete geometry calls and six complete coordinate-multiplier calls verify downstream use without reseeding the pointer tables. Header publication remains a separate bounded slice, and live mode/sensor interpretation is open. [Descriptor consumers](750d-raw-dump.md#registered-descriptor-readers-and-geometry-consumers).
@@ -29,7 +31,7 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 - Executed initialized SAF inside six additional connected driver-start scenarios. The native logger filter, geometry/address/channel helpers and optional callback execute normally. Both SAF data-bearing branches execute, independently and together. A native loader-descriptor experiment identifies the original initialized-data source for the first branch's command table. Empty SAF with its real registered callback publishes driver bit `0x40` and kernel event `0x240`; pending second-channel work sends commands and leaves the SAF aggregation incomplete. [SAF findings](750d-saf-start.md).
 
-- Replayed all 43 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
+- Replayed all 44 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
 
 - Retained the original timer, descriptor preparation and intermediate-component checks. Twenty-five start scenarios now include nineteen continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
 

@@ -1,0 +1,131 @@
+{
+  "passed": true,
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "cases": [
+    {
+      "callback_installed": false,
+      "driver_timer_enabled": false,
+      "registration_preparations": [
+        {
+          "irq": 278,
+          "handler": "0x1bb7c55",
+          "argument": 0
+        },
+        {
+          "irq": 326,
+          "handler": "0x1bb7c59",
+          "argument": 0
+        }
+      ],
+      "physical_location_reads": [
+        "0xd206d180"
+      ],
+      "writes": [
+        [
+          "0xd206d180",
+          "0x1"
+        ]
+      ],
+      "event_flags_after": "0x200",
+      "driver_component_word_after": "0x22",
+      "native_all_bit_decision_satisfied": false
+    },
+    {
+      "callback_installed": false,
+      "driver_timer_enabled": true,
+      "registration_preparations": [
+        {
+          "irq": 278,
+          "handler": "0x1bb7c55",
+          "argument": 0
+        },
+        {
+          "irq": 326,
+          "handler": "0x1bb7c59",
+          "argument": 0
+        }
+      ],
+      "physical_location_reads": [
+        "0xd206d180"
+      ],
+      "writes": [
+        [
+          "0xd206d180",
+          "0x1"
+        ]
+      ],
+      "event_flags_after": "0x200",
+      "driver_component_word_after": "0x22",
+      "native_all_bit_decision_satisfied": false
+    },
+    {
+      "callback_installed": true,
+      "driver_timer_enabled": false,
+      "registration_preparations": [
+        {
+          "irq": 278,
+          "handler": "0x1bb7c55",
+          "argument": 0
+        },
+        {
+          "irq": 326,
+          "handler": "0x1bb7c59",
+          "argument": 0
+        }
+      ],
+      "physical_location_reads": [
+        "0xd206d180"
+      ],
+      "writes": [
+        [
+          "0xd206d180",
+          "0x1"
+        ]
+      ],
+      "event_flags_after": "0x200",
+      "driver_component_word_after": "0x22",
+      "native_all_bit_decision_satisfied": false
+    },
+    {
+      "callback_installed": true,
+      "driver_timer_enabled": true,
+      "registration_preparations": [
+        {
+          "irq": 278,
+          "handler": "0x1bb7c55",
+          "argument": 0
+        },
+        {
+          "irq": 326,
+          "handler": "0x1bb7c59",
+          "argument": 0
+        }
+      ],
+      "physical_location_reads": [
+        "0xd206d180"
+      ],
+      "writes": [
+        [
+          "0xd206d180",
+          "0x1"
+        ],
+        [
+          "0x100008",
+          "0x8000027f"
+        ]
+      ],
+      "event_flags_after": "0x8000027f",
+      "driver_component_word_after": "0x22",
+      "native_all_bit_decision_satisfied": true
+    }
+  ],
+  "driver_callback": "0x80009925",
+  "vtimer_irq_handler_source": "0xfe839fc0",
+  "irq_controller_registration_executed": false,
+  "physical_irq_delivery_emulated": false,
+  "logger_executed": false,
+  "timer_acknowledgement_is_passive_ram": true,
+  "raw_state_or_channel_consulted": false,
+  "pixels_or_lease_validated": false,
+  "camera_binding_enabled": false
+}
