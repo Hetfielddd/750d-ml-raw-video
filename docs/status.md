@@ -9,13 +9,15 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Executed the complete processing-commit call at `0xFE8B678E` through all 20 native helper entries and return. Sixteen standalone cases distinguish exact-value shadow checks and software gates from physical status reads. Two additional connected cases retain the original driver frame through commit return at `0xFE750E66`. The remaining processing-start/driver tail is unexecuted. [Processing commit](750d-processing-commit.md).
+
 - Continued four connected driver scenarios past RAW return through the next three native helpers. The two-channel component's paired and incomplete-address states verify command order and asymmetric address retention/clear. The actual 48-byte service-template copy executes. All four stop before the larger processing-commit call at driver instruction `0xFE750E62`. [Post-RAW continuation](750d-start-after-timer.md#continuation-after-the-raw-sub-handler-returns).
 
 - Executed initialized SAF inside six additional connected driver-start scenarios. The native logger filter, geometry/address/channel helpers and optional callback execute normally. Both SAF data-bearing branches execute, independently and together. A native loader-descriptor experiment identifies the original initialized-data source for the first branch's command table. Empty SAF with its real registered callback publishes driver bit `0x40` and kernel event `0x240`; pending second-channel work sends commands and leaves the SAF aggregation incomplete. [SAF findings](750d-saf-start.md).
 
-- Replayed all 39 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The new verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
+- Replayed all 40 bounded native probes against committed evidence and verified rejection of wrong-length and same-length/wrong-hash records. The new verification command leaves evidence unchanged. [Reproduction](750d-saf-start.md#reproduction-and-remaining-boundary).
 
-- Retained the original timer, descriptor preparation and intermediate-component checks. Eighteen start scenarios now include twelve continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
+- Retained the original timer, descriptor preparation and intermediate-component checks. Twenty start scenarios now include fourteen continuous paths from driver entry through RAW return, covering enabled processing and initialized/inactive SAF. Every physical register read is rejected in the executed paths. [Connected driver-start checks](750d-start-after-timer.md).
 
 - Ran the two-buffer source through the ARM recorder and both PC file backends. The independent MLV parser verified exactly three valid frames in each delayed-completion run, including their timestamps, crop metadata and payload hashes. The four normal and short-write regression cases also passed. [Disk verification](raw14-disk-bridge.md#verified-scenarios).
 

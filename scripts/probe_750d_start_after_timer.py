@@ -8,12 +8,16 @@ import struct
 
 from decrypt_750d_fir import MAIN_SHA256
 from probe_750d_peer_data import probe as peer_data_probe
+from probe_750d_processing_commit import (SOURCE_RANGES as COMMIT_RANGES,
+    TARGETS as COMMIT_TARGETS, configuration as commit_configuration,
+    expected_stores as commit_expected_stores)
 
 
 def probe(data):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     peer_layout = peer_data_probe(data)
+    commit_gates, commit_conditional, commit_sequence, commit_registers = commit_configuration(data)
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE, UC_HOOK_MEM_READ,
                          UC_HOOK_MEM_WRITE, UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A9, UC_ARM_REG_CPSR,
@@ -76,6 +80,9 @@ def probe(data):
                (0xfe752a5c, 0xfe752a8c), (0xfe74f994, 0xfe74f998),
                (0x140c, 0x1470), (0xfe7533cc, 0xfe7533e6),
                (0xfe75340e, 0xfe753410))
+    ranges += tuple((lo - app_delta, hi - app_delta) for lo, hi in COMMIT_RANGES)
+    ranges += ((0xfe750e62, 0xfe750e66), (0xfe74f40c, 0xfe74f410),
+               (0xfe86f7c0 - app_delta, 0xfe86f7c4 - app_delta))
 
     cases = []
     for timer_enabled, initial_flags, pending, prepare in (
@@ -94,19 +101,23 @@ def probe(data):
             (True, 0x200, pending_address, 11),
             (True, 0x200, pending_address, 12),
             (True, 0x200, pending_address, 13),
-            (True, 0x200, pending_address, 14)):
+            (True, 0x200, pending_address, 14),
+            (True, 0x200, pending_address, 15),
+            (True, 0x200, pending_address, 16)):
         active_preparation = prepare >= 2
         connected_start = prepare >= 3
         initialized_saf = prepare >= 5
-        saf_pending = prepare in (6, 8, 10, 11, 12, 13, 14)
+        saf_pending = prepare >= 10 or prepare in (6, 8)
         saf_first_pending = prepare >= 9
         saf_callback_registered = prepare >= 7
         component_pending = prepare == 3
         post_raw = prepare >= 11
         post_component_initialized = prepare >= 12
-        post_first_address = 0x5d000000 if prepare in (12, 13) else 0
-        post_second_address = 0x5f000000 if prepare in (12, 14) else 0
+        post_first_address = 0x5d000000 if prepare in (12, 13, 15, 16) else 0
+        post_second_address = 0x5f000000 if prepare in (12, 14, 15, 16) else 0
         post_component_pending = bool(post_first_address)
+        processing_commit = prepare >= 15
+        commit_gate, commit_second_gate, commit_shadow = ((1, 3, 1) if prepare == 15 else (0, 0, 2))
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
         rx, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
@@ -135,6 +146,14 @@ def probe(data):
                     if page not in existing:
                         pages += ((page, page + app_delta),)
                         existing.add(page)
+        if processing_commit:
+            existing = {page for page, _ in pages}
+            for lo, hi in COMMIT_RANGES:
+                for page in range((lo - app_delta) & ~4095,
+                                  ((hi - 1 - app_delta) & ~4095) + 4096, 4096):
+                    if page not in existing:
+                        pages += ((page, page + app_delta),)
+                        existing.add(page)
         for page, source in pages:
             uc.mem_map(page, 4096, rx)
             uc.mem_write(page, data[source - base:source - base + 4096])
@@ -152,6 +171,10 @@ def probe(data):
         if initialized_saf:
             for page in (0xd0011000, 0xd0045000):
                 uc.mem_map(page, 4096, rw)
+        if processing_commit:
+            for page in sorted({reg & ~4095 for reg in commit_registers}):
+                if not any(lo <= page and page + 4095 <= hi for lo, hi, _ in uc.mem_regions()):
+                    uc.mem_map(page, 4096, rw)
         uc.mem_map(stop, 4096, rx)
 
         def put(address, value):
@@ -173,6 +196,11 @@ def probe(data):
         put(event + 8, initial_flags)
         put(event + 16, 7)
         put(0x1ac40a4, shadow)
+        if processing_commit:
+            put(commit_gates[0], commit_gate)
+            put(commit_gates[1], commit_second_gate)
+            for reg in commit_conditional:
+                put(shadow + (reg & 0x7ffff), commit_shadow)
         if post_raw:
             for state in (0x1ac2268, 0x1ac2144, 0x1ac21b8):
                 put(state, 0)
@@ -221,6 +249,8 @@ def probe(data):
         if post_component_pending:
             hardware += (0xd0004408, 0xd0004404, 0xd0004400,
                          0xd0004508, 0xd0004504, 0xd0004500, 0xd0008120, 0xd0037218)
+        if processing_commit:
+            hardware += tuple(commit_registers)
         allowed = {driver + 4, event + 8, descriptor + 84, raw + 36, 0x1ad81c8,
                    *hardware, *(shadow + (reg & 0x7ffff) for reg in hardware)}
         if prepare:
@@ -237,9 +267,11 @@ def probe(data):
         if post_component_pending:
             allowed |= {0x1ac2268 + 32, 0x1ad81d4, 0x1ad81d8}
         boundary, reached, errors, stores = stop, [], [], []
-        copy_calls, copied_templates = [], []
+        copy_calls, copied_templates, commit_calls = [], [], []
 
         def code_guard(emulator, address, size, _):
+            if address + app_delta in COMMIT_TARGETS:
+                commit_calls.append(address + app_delta)
             if address == 0x140c:
                 copy_calls.append([emulator.reg_read(reg) for reg in
                                    (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)])
@@ -395,6 +427,16 @@ def probe(data):
                         or uc.reg_read(UC_ARM_REG_SP) != stack - 16
                         or uc.reg_read(UC_ARM_REG_CPSR) & 0x80):
                     raise RuntimeError(f'Wrong native post-RAW sequence: {stores}/{copy_calls}')
+                post_component_stores = stores.copy()
+                if processing_commit:
+                    run(0xfe750e62, 0xfe750e66, fresh=False)
+                    expected_commit = commit_expected_stores(commit_sequence, commit_gate,
+                                                             commit_second_gate, commit_shadow)
+                    if (stores != expected_commit or commit_calls != list(COMMIT_TARGETS)
+                            or uc.reg_read(UC_ARM_REG_SP) != stack - 16
+                            or (word(event + 8), word(driver + 4)) != flags_before_post
+                            or uc.reg_read(UC_ARM_REG_CPSR) & 0x80):
+                        raise RuntimeError('Wrong connected processing commit')
         elif stores or word(event + 8) != ready_flags or word(raw + 36) != pending:
             raise RuntimeError('Blocked start changed flag or address state')
         cases.append({'timer_enabled': timer_enabled, 'supplied_flags': hex(initial_flags),
@@ -417,7 +459,10 @@ def probe(data):
                           if component_pending else []}
                          if connected_start else {}),
                       'flags_at_end': hex(word(event + 8)),
-                      **({'post_raw_helpers_executed': 3, 'post_raw_stop': '0xfe750e62',
+                      **({'post_raw_helpers_executed': 4 if processing_commit else 3,
+                          'post_raw_stop': '0xfe750e66' if processing_commit else '0xfe750e62',
+                          'processing_commit_executed': processing_commit,
+                          'post_component_stores': [[hex(a), hex(v)] for a, v in post_component_stores],
                           'post_component_had_pending_work': post_component_pending,
                           'post_component_initialized': post_component_initialized,
                           'post_component_first_address_before': hex(post_first_address),
@@ -433,11 +478,12 @@ def probe(data):
             'hardware_completion_validated': False, 'camera_binding_enabled': False,
             'limits': 'Supplied enabled timer and no-waiter event object, descriptor, '
                       'normal RAW state and passive register RAM. Cases five through '
-                      'eighteen execute descriptor preparation. Cases seven through eighteen '
+                      'twenty execute descriptor preparation. Cases seven through twenty '
                       'also execute intermediate component and SAF paths '
                       'through RAW return, preserving the driver frame. Cases fifteen through '
-                      'eighteen also execute the next three native helpers, stopping before '
-                      'processing commit at driver instruction FE750E62. Earlier cases '
+                      'twenty also execute the next three native helpers. Cases nineteen '
+                      'and twenty additionally execute the entire processing commit through '
+                      'its return at driver instruction FE750E66. Earlier cases '
                       'omit these intervening calls. '
                       'No success returns are supplied. Timer invocation and initial '
                       'flags are fixture inputs. Physical DMA, scheduling, frame identity '
