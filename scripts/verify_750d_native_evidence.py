@@ -97,6 +97,17 @@ def verify(data, root):
     expected_copy_context = json.loads((root / 'docs/evidence/750d-copy-context.json').read_text(encoding='utf-8'))
     if copy_sync_probe(data, context_lifecycle=True) != expected_copy_context:
         raise RuntimeError('Copy-context replay differs from saved evidence')
+    from probe_750d_evf_readout_source import probe as evf_readout_probe
+    for invalid in (b'', changed):
+        try:
+            evf_readout_probe(invalid, queued_dispatch=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('EVF queued dispatch accepted an unidentified main record')
+    expected_evf_queue = json.loads((root / 'docs/evidence/750d-evf-task-context.json').read_text(encoding='utf-8'))
+    if evf_readout_probe(data, queued_dispatch=True) != expected_evf_queue:
+        raise RuntimeError('EVF queued dispatch differs from saved evidence')
     return {'passed': True, 'probe_count': len(results), 'probes': results,
             'raw_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
                          'wrong_hash_rejected': True},
@@ -106,6 +117,8 @@ def verify(data, root):
                                    'wrong_hash_rejected': True, 'unsupported_mode_rejected': True},
             'copy_context': {'evidence_matches': True, 'wrong_length_rejected': True,
                              'wrong_hash_rejected': True},
+            'evf_task_context': {'evidence_matches': True, 'wrong_length_rejected': True,
+                                 'wrong_hash_rejected': True},
             'camera_accessed': False, 'sensor_dma_emulated': False}
 
 

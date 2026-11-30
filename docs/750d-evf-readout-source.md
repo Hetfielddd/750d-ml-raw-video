@@ -26,6 +26,8 @@ The probe supplies that same envelope at the receive output slot, executes nativ
 
 The message carries neither a RAW destination nor a frame identifier. The checked `HEAD2` registration and dispatch slices access the head timing registers and the EVF task data. No RAW DMA status register is mapped during the probe.
 
+A separate [native queue/task-context replay](750d-evf-task-context.md) now executes actual enqueue and dequeue instead of supplying the receive pointer. It retains the native receive epilogue across an explicit free cut, reaches state 5 / event 5 with IRQ context cleared, and separately checks copy admission at handler entry. The original ten-state dispatch report above remains unchanged; sensor completion and the copy interval remain unresolved.
+
 ## Effect on the recorder design
 
 The [7D Mark II and DIGIC 7 implementations](similar-camera-raw.md) use old state 5 and input 5, call Canon's state transition, then redirect the upcoming buffer and process the previous buffer. The 750D has the same state/input pair. Its tested method rows can prepare the next `StartDriver` **inside** the state transition, and the HD interrupt supplies timing without a buffer identifier. A 750D adapter needs a qualified RAW DMA completion and its destination, with an observed reuse interval and a cache contract. The `StartDriver` submission boundary offers a specific point to test that ordering. [Actual 750D readout methods](750d-readout-methods.md).

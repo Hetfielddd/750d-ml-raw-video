@@ -1,0 +1,35 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "native_envelope_words": [
+    "0x100000",
+    "0x5",
+    "0x0",
+    "0x0"
+  ],
+  "native_queue_occupancy_sequence": [
+    0,
+    1,
+    1,
+    0
+  ],
+  "irq_context_send_returned_zero": true,
+  "irq_context_receive_stopped_before": "0x1e0c",
+  "native_worker": "0xfe268514",
+  "native_thread_entry": "0x2232",
+  "state": 5,
+  "event": 5,
+  "handler_entry": "0xfe2b9536",
+  "handler_irq_context_flag": 0,
+  "host_receive_pointer_injected": false,
+  "envelope_inaccessible_during_worker_dispatch": true,
+  "native_receive_epilogue_executed": true,
+  "native_calls_stubbed": false,
+  "separate_copy_request_prepared_at_handler_boundary": true,
+  "copy_request_uses_unmapped_markers": true,
+  "copy_controller_start_executed": false,
+  "scheduler_executed": false,
+  "camera_binding_enabled": false,
+  "sensor_frame_lease_validated": false,
+  "limits": "Supplied EVF/kernel objects, two-slot no-waiter queue, tagged mailbox and thread handles. Existing allocation/constructor, logger and HEAD2 pre-post helper cuts remain explicit. Native IRQ scalar prefix sets flag; HEAD2 acknowledgement and producer continuation construct/enqueue the envelope and return. Native receive rejects IRQ context without consuming the queued item. A separately entered scalar outer IRQ exit clears flag; no physical IRQ, dispatch, exception return or scheduler runs. Actual FIFO pop/extraction and receive epilogue feed the original worker/EVF dispatcher up to handler entry. Envelope free is omitted explicitly and its page is revoked instead. No enqueue or receive result or receive pointer is supplied. A separate native copy request with supplied channel/objects/class4 mapping and unmapped pointer markers then reaches controller preparation; no hook is installed and its start store is not executed. This qualifies the intended task route, not live hook timing, safe copy context in every mode, DMA completion, cache state or sensor-buffer lifetime."
+}

@@ -40,6 +40,8 @@ Before using the candidate 750D backend, determine whether the chosen EVF/RAW no
 
 This result narrows milestone 4's copy-context requirement. Milestones 4 and 5 remain partial, and camera capture bindings remain disabled.
 
+The [next native queue replay](750d-evf-task-context.md) now follows the HEAD2 producer through actual FIFO insertion/removal to the EVF worker, removes the supplied receive pointer, and checks a separate copy request at the state-5/event-5 handler-entry boundary. It qualifies the intended task route while retaining the live frame-lifetime and copy-timing restrictions.
+
 ## Reproduction and explicit cuts
 
 ```sh

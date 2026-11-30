@@ -13,12 +13,12 @@ import struct
 from decrypt_750d_fir import MAIN_SHA256
 
 
-def probe(data):
+def probe(data, *, queued_dispatch=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
-    from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A9, UC_ARM_REG_R0, UC_ARM_REG_R1,
+    from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A9, UC_ARM_REG_CPSR, UC_ARM_REG_R0, UC_ARM_REG_R1,
                                    UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4,
                                    UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R8,
                                    UC_ARM_REG_SP, UC_ARM_REG_LR)
@@ -26,6 +26,9 @@ def probe(data):
     context, state_object, task, driver = 0x100000, 0x101000, 0x102000, 0x103000
     mode, profile, envelope = 0x104000, 0x105000, 0x106000
     mailbox, thread = 0x1234, 0x5678  # Supplied underlying OS handles.
+    if queued_dispatch:
+        mailbox = 0xe0002
+    kernel_queue, ring, current_thread = 0x108000, 0x108100, 0x109000
     stack, stop = 0x10d000, 0x10f000
     logger, head2_callback, post_event = 0xfe3ce0fc, 0xfe2a182c, 0xfe2b8336
     readout, ignore = 0xfe2b9536, 0xfe2ba912
@@ -42,10 +45,19 @@ def probe(data):
     uc.mem_write(base, data)
     uc.mem_map(0, 0x4000, read_execute)
     uc.mem_write(0, data[low_source - base:low_source - base + 0x4000])
+    if queued_dispatch:
+        uc.mem_map(0x80000000, 0x9000, read_execute)
+        offset = 0xfed5c0c8 - base
+        uc.mem_write(0x80000000, data[offset:offset + 0x9000])
     uc.mem_map(context, 0xe000, read_write)
     uc.mem_map(stop, 4096, read_execute)
     for page in (0x4000, 0x26000, 0x2b000, 0x30000, 0x6b000, 0xd0007000):
         uc.mem_map(page, 4096, read_write)
+    if queued_dispatch:
+        uc.mem_map(0x2a000, 4096, read_write)
+        for page in (0x25000, 0x40000, 0x52000, 0xd6030000):
+            uc.mem_map(page, 4096, read_write)
+        uc.reg_write(UC_ARM_REG_CPSR, 0x13)
 
     def put(address, value):
         uc.mem_write(address, struct.pack('<I', value))
@@ -74,6 +86,24 @@ def probe(data):
         (readout, 0xfe2b9560), (ignore, 0xfe2ba932),
         (0xfe3b309c, 0xfe3b30dc),
     )
+    if queued_dispatch:
+        code_ranges += ((0xfe0cd138, 0xfe0cd16a), (0xfe0cd19a, 0xfe0cd1b2),
+                        (0x2386, 0x238a), (0x2390, 0x2394), (0x2f04, 0x2f26),
+                        (0x2f34, 0x2f3a), (0x1bf0, 0x1bfc),
+                        (0x2db0, 0x2e28),
+                        (0x2e32, 0x2e34), (0x800022f0, 0x8000238c),
+                        (0x80003996, 0x800039ce), (0x80003b0e, 0x80003bc0),
+                        (0x80003c16, 0x80003cae), (0x800056dc, 0x800056ec),
+                        (0xfe172b84, 0xfe172b9a),
+                        (0xfe2b834c, 0xfe2b8350), (0xfe2b8362, 0xfe2b8364))
+        code_ranges += ((0xfe133acc, 0xfe133ad0), (0xfe133b22, 0xfe133bdc),
+                        (0xfe133bdc, 0xfe133dc0), (0xfe133df8, 0xfe133eec),
+                        (0xfe1826de, 0xfe182826), (0xfe175500, 0xfe175564),
+                        (0xfe3ce0ac, 0xfe3ce0b0), (0xfe3ce0f4, 0xfe3ce0f8),
+                        (0xfe3cda0c, 0xfe3cda14), (0x800072c0, 0x80007314),
+                        (0xfe22ccde, 0xfe22cce4), (0x30b2, 0x315c),
+                        (0x1bd0, 0x1be0), (0x8000208a, 0x800020f0),
+                        (0x80003468, 0x8000349a), (0x8000356c, 0x80003608))
     writable = ((stack - 256, stack + 8), (state_object, state_object + 32),
                 (context, context + 28), (context + 56, context + 60),
                 (task, task + 24), (envelope, envelope + 16),
@@ -82,6 +112,11 @@ def probe(data):
                 (callback_slot, callback_slot + 4), (callback_slot + 32, callback_slot + 36),
                 (head2_settings + 4, head2_settings + 8)) + tuple(
                     (register, register + 4) for register in head2_registers)
+    if queued_dispatch:
+        writable += ((0x109f00, 0x10a000), (0x44d0, 0x44d4), (0x44f8, 0x44fc),
+                     (kernel_queue, kernel_queue + 44), (ring, ring + 8),
+                     (0x10bc00, 0x10c000), (0x10b008, 0x10b00c),
+                     (0x52230, 0x5224c), (0xd6030010, 0xd6030028))
     targets, reached, errors = (), [], []
 
     def code_guard(emulator, address, size, _):
@@ -97,17 +132,17 @@ def probe(data):
             errors.append(f'Unexpected write {address:#x}/{size}')
             emulator.emu_stop()
 
-    def run(entry, target, supplied=(), *, fresh=False, arm_entry=False):
+    def run(entry, target, supplied=(), *, fresh=False, arm_entry=False, entry_stack=stack, budget=None):
         nonlocal targets
         targets = (target,)
         reached.clear()
         if fresh:
-            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_SP, entry_stack)
             uc.reg_write(UC_ARM_REG_LR, stop | 1)
         for reg, value in supplied:
             uc.reg_write(reg, value)
         uc.emu_start(entry if arm_entry else entry | 1, base + len(data),
-                     count=192, timeout=500_000)
+                     count=budget or (512 if queued_dispatch else 192), timeout=500_000)
         require(not errors and reached == [target], f'{entry:#x} to {target:#x}: {errors}/{reached}')
 
     def fifth():
@@ -115,6 +150,24 @@ def probe(data):
 
     uc.hook_add(UC_HOOK_CODE, code_guard)
     uc.hook_add(UC_HOOK_MEM_WRITE, write_guard)
+    if queued_dispatch:
+        from unicorn import UC_HOOK_MEM_READ
+        copy_status_reads = []
+
+        def read_guard(emulator, _access, address, size, _value, _):
+            if 0xd0000000 <= address < 0xe0000000:
+                if (address, size) == (0xd6030000, 4):
+                    copy_status_reads.append(address)
+                else:
+                    errors.append(f'Unexpected EVF queue physical read {address:#x}/{size}')
+                    emulator.emu_stop()
+
+        uc.hook_add(UC_HOOK_MEM_READ, read_guard)
+        put(0x4684, 1)
+        put(0x26174, kernel_queue)
+        put(0x44f4, current_thread)
+        uc.mem_write(kernel_queue + 16, struct.pack('<HHIHH', 2, 0, ring, 0, 0))
+        uc.mem_write(kernel_queue + 38, struct.pack('<H', 7))
     run(0xfe26855a, 0xfe4386b4, ((UC_ARM_REG_R0, 0xa7), (UC_ARM_REG_R1, 0x31),
                                  (UC_ARM_REG_R2, 0), (UC_ARM_REG_R3, 0)), fresh=True)
     require(args()[:2] == [0xa7, 200], 'Wrong EVF context allocation')
@@ -194,6 +247,12 @@ def probe(data):
                 'Wrong completed HEAD2 registration')
         registrations.append({'evf_site': hex(site), 'supplied_line': line, 'selected_line': threshold})
 
+    if queued_dispatch:
+        run(0xfe0cd138, 0xfe0cd16a, fresh=True, entry_stack=0x10a000)
+        require(word(0x44d0) == 1 and word(0x44f8) == 1
+                and uc.reg_read(UC_ARM_REG_R5) == 0x10a000 - 56,
+                'Wrong native outer IRQ context before HEAD2 callback')
+        outer_irq_context = uc.context_save()
     run(head2_callback, 0xfe3b309c, fresh=True)
     require(args()[0] == head2_ack, 'Wrong HEAD2 IRQ register list')
     put(head2_registers[1], 0)
@@ -211,6 +270,89 @@ def probe(data):
     payload_words = [word(envelope + offset) for offset in (0, 4, 8, 12)]
     require(args()[:2] == [mailbox, envelope] and payload_words == task_request[1:] + [extra],
             'Wrong native EVF envelope or mailbox selection')
+    if queued_dispatch:
+        def occupancy():
+            return struct.unpack('<H', uc.mem_read(kernel_queue + 18, 2))[0]
+
+        run(0x2f04, stop)
+        require(occupancy() == 1 and word(ring) == envelope
+                and word(0x44f8) == 1 and uc.reg_read(UC_ARM_REG_R0) == 0
+                and uc.reg_read(UC_ARM_REG_SP) == stack,
+                'HEAD2 producer did not natively enqueue and return in IRQ context')
+        uc.mem_protect(envelope, 4096, UC_PROT_READ)
+        queued_snapshot = bytes(uc.mem_read(kernel_queue, 44)), bytes(uc.mem_read(ring, 8))
+        run(0x2232, 0x1e0c, ((UC_ARM_REG_R0, task),), fresh=True)
+        require(occupancy() == 1 and word(0x44f8) == 1
+                and queued_snapshot == (bytes(uc.mem_read(kernel_queue, 44)), bytes(uc.mem_read(ring, 8))),
+                'IRQ-context task receive did not reject before dequeue')
+        uc.context_restore(outer_irq_context)
+        run(0xfe0cd19a, 0xfe0cd1b2)
+        require(word(0x44d0) == 0 and word(0x44f8) == 0,
+                'Original outer IRQ exit did not clear receive context')
+        put(state_object + 28, 5)
+        run(0x2232, 0x1284, ((UC_ARM_REG_R0, task),), fresh=True)
+        loop_sp = stack - 40
+        received = [word(loop_sp + offset) for offset in (24, 20, 16, 12)]
+        require(occupancy() == 0 and args()[0] == envelope and received == payload_words,
+                'EVF native receive did not dequeue and extract original envelope')
+        # Omit only free's call. Native R7 already holds the actual receive
+        # result; its original epilogue returns that value to the worker loop.
+        uc.mem_protect(envelope, 4096, 0)
+        run(0x222e, readout)
+        require(word(0x44f8) == 0 and word(0x44d0) == 0 and word(state_object + 28) == 5
+                and word(task + 20) == 0xfe268515,
+                'Wrong EVF worker context/handler after actual queue receive')
+        # This is a separate experimental copy call at a paused handler-entry
+        # boundary, not a copy call discovered in Canon's EVF code or a hook.
+        put(0x467c, 2)
+        put(0x2615c, 0x10b000)
+        uc.mem_write(0x10b000, struct.pack('<12I', 0, 0, 1, 1, 0, 7 | (2 << 16),
+                                         0, 0, 0, 1, 0, 7 | (2 << 16)))
+        put(0x40844, 0xe0002)
+        put(0x40834, 0xe0004)
+        uc.mem_write(0x257a0, struct.pack('<4I', 1, 8, 1, 1))
+        put(0x25774, 0x10b100)
+        uc.mem_write(0x10b100, struct.pack('<5I', 0, 0, 0, 0xffffffff, 4))
+        put(0xd6030000, 0x10000000)
+        run(0xfe133eb2, 0xfe133b88,
+            tuple(zip(argument_regs, (0, 0x5e000000, 0x5c62c000, 4096))),
+            fresh=True, entry_stack=0x10c000, budget=2048)
+        require(word(0x10b008) == 0 and word(0x10b020) == 0
+                and [word(0xd6030010 + offset) for offset in (0, 4, 8)]
+                    == [4095, 0x5c62c000, 0x5e000000]
+                and word(0xd6030028) == 0 and copy_status_reads == [0xd6030000],
+                'Candidate copy did not prepare from the tested EVF task context')
+        return {'main_code_sha256': MAIN_SHA256, 'passed': True,
+                'native_envelope_words': [hex(value) for value in payload_words],
+                'native_queue_occupancy_sequence': [0, 1, 1, 0],
+                'irq_context_send_returned_zero': True,
+                'irq_context_receive_stopped_before': '0x1e0c',
+                'native_worker': '0xfe268514', 'native_thread_entry': '0x2232',
+                'state': 5, 'event': 5, 'handler_entry': hex(readout),
+                'handler_irq_context_flag': 0, 'host_receive_pointer_injected': False,
+                'envelope_inaccessible_during_worker_dispatch': True,
+                'native_receive_epilogue_executed': True, 'native_calls_stubbed': False,
+                'separate_copy_request_prepared_at_handler_boundary': True,
+                'copy_request_uses_unmapped_markers': True, 'copy_controller_start_executed': False,
+                'scheduler_executed': False, 'camera_binding_enabled': False,
+                'sensor_frame_lease_validated': False,
+                'limits': 'Supplied EVF/kernel objects, two-slot no-waiter queue, tagged '
+                          'mailbox and thread handles. Existing allocation/constructor, '
+                          'logger and HEAD2 pre-post helper cuts remain explicit. Native '
+                          'IRQ scalar prefix sets flag; HEAD2 acknowledgement and producer '
+                          'continuation construct/enqueue the envelope and return. Native '
+                          'receive rejects IRQ context without consuming the queued item. '
+                          'A separately entered scalar outer IRQ exit clears flag; no '
+                          'physical IRQ, dispatch, exception return or scheduler runs. '
+                          'Actual FIFO pop/extraction and receive epilogue feed the original '
+                          'worker/EVF dispatcher up to handler entry. Envelope free is '
+                          'omitted explicitly and its page is revoked instead. No enqueue '
+                          'or receive result or receive pointer is supplied. A separate native '
+                          'copy request with supplied channel/objects/class4 mapping and '
+                          'unmapped pointer markers then reaches controller preparation; '
+                          'no hook is installed and its start store is not executed. This qualifies the '
+                          'intended task route, not live hook timing, safe copy context in '
+                          'every mode, DMA completion, cache state or sensor-buffer lifetime.'}
     uc.mem_protect(envelope, 4096, UC_PROT_READ)
     put(callback_slot, 0)
     run(head2_callback, logger, fresh=True)
@@ -263,8 +405,10 @@ def probe(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
+    parser.add_argument('--queued-dispatch', action='store_true',
+                        help='Execute native EVF queue fast paths across explicit IRQ/free cuts')
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes()), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), queued_dispatch=args.queued_dispatch), indent=2))
 
 
 if __name__ == '__main__':
