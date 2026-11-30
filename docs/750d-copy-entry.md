@@ -37,6 +37,8 @@ Four further native cases run the actual classifier and cache dispatcher with th
 
 The probe stops at these helper entries. No cache maintenance, barrier helper or CP15 operation is executed; no successful cache operation is simulated. The source/destination ordering above is a static call-path result, not an executed transfer.
 
+The separate [cache-operand replay](750d-copy-cache.md) now follows the native wrapper's class-8 source/destination/descriptor requests through the helpers' scalar loops, with explicit cuts at every unexecuted MCR. It qualifies the 16 KiB threshold, 32-byte operand coverage and fixed 256-byte descriptor-block request. Cache effects and live primary attributes remain unverified; the original helper-entry report is unchanged.
+
 Two native conversion cases use the same artificial classes and confirm `0xFE175544` leaves marker `0x5C62C000` unchanged. The routine has separate translations for other flag bits, so this is not a universal identity function. In particular, the sensor RAW writer's earlier bit-30/31 clearing must not be applied blindly to this primary copy backend. The engines have separate address-handling paths.
 
 ## Relation to the 7D2 donor

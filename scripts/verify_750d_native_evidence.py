@@ -97,6 +97,22 @@ def verify(data, root):
     expected_copy_context = json.loads((root / 'docs/evidence/750d-copy-context.json').read_text(encoding='utf-8'))
     if copy_sync_probe(data, context_lifecycle=True) != expected_copy_context:
         raise RuntimeError('Copy-context replay differs from saved evidence')
+    try:
+        copy_sync_probe(data, context_lifecycle=True, cache_operands=True)
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError('Copy replay accepted incompatible modes')
+    for invalid in (b'', changed):
+        try:
+            copy_sync_probe(invalid, cache_operands=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Copy-cache replay accepted an unidentified main record')
+    expected_copy_cache = json.loads((root / 'docs/evidence/750d-copy-cache.json').read_text(encoding='utf-8'))
+    if copy_sync_probe(data, cache_operands=True) != expected_copy_cache:
+        raise RuntimeError('Copy-cache replay differs from saved evidence')
     from probe_750d_evf_readout_source import probe as evf_readout_probe
     for invalid in (b'', changed):
         try:
@@ -117,6 +133,8 @@ def verify(data, root):
                                    'wrong_hash_rejected': True, 'unsupported_mode_rejected': True},
             'copy_context': {'evidence_matches': True, 'wrong_length_rejected': True,
                              'wrong_hash_rejected': True},
+            'copy_cache': {'evidence_matches': True, 'wrong_length_rejected': True,
+                           'wrong_hash_rejected': True, 'incompatible_modes_rejected': True},
             'evf_task_context': {'evidence_matches': True, 'wrong_length_rejected': True,
                                  'wrong_hash_rejected': True},
             'camera_accessed': False, 'sensor_dma_emulated': False}

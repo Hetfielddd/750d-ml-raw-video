@@ -1,0 +1,209 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "cases": [
+    {
+      "case": "below_threshold",
+      "bytes": 16383,
+      "incoming_irq_fiq_masks": "0x0",
+      "cache_requests": [
+        {
+          "pointer": "0x5c62c000",
+          "bytes": 16383,
+          "operation": "clean_mva",
+          "command_count": 512,
+          "first_operand": "0x5c62c000",
+          "last_operand": "0x5c62ffe0",
+          "operand_sha256": "f71011a3b4ad05da1d70e81b60dcf981f1fc47315b9ca5d00a73d71af91f3f1c",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        },
+        {
+          "pointer": "0x5e000000",
+          "bytes": 16383,
+          "operation": "clean_invalidate_mva",
+          "command_count": 512,
+          "first_operand": "0x5e000000",
+          "last_operand": "0x5e003fe0",
+          "operand_sha256": "4b19b0456124535286acfed4ea5b01a369bde6114d68208e2a1c597d9e545bc8",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        },
+        {
+          "pointer": "0x10ce80",
+          "bytes": 256,
+          "operation": "clean_mva",
+          "command_count": 8,
+          "first_operand": "0x10ce80",
+          "last_operand": "0x10cf60",
+          "operand_sha256": "18df7b946cc171ba465ebeff75ca31ae9af4b7a8ea1a50c97266bfb668052f1e",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        }
+      ],
+      "cp15_writes_observed_but_not_executed": 1032,
+      "stopped_before": "0xfe133b88",
+      "incoming_masks_restored": true
+    },
+    {
+      "case": "threshold",
+      "bytes": 16384,
+      "incoming_irq_fiq_masks": "0x0",
+      "cache_requests": [
+        {
+          "pointer": "0x5c62c000",
+          "bytes": 16384,
+          "operation": "clean_set_way",
+          "command_count": 512,
+          "first_operand": "0x0",
+          "last_operand": "0xc0000fe0",
+          "operand_sha256": "0c9182fcc5d9338ba49ea916862eeabbcaf8d4073d0b3475190c5527e047369c",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        },
+        {
+          "pointer": "0x5e000000",
+          "bytes": 16384,
+          "operation": "clean_invalidate_set_way",
+          "command_count": 512,
+          "first_operand": "0x0",
+          "last_operand": "0xc0000fe0",
+          "operand_sha256": "0c9182fcc5d9338ba49ea916862eeabbcaf8d4073d0b3475190c5527e047369c",
+          "irq_mask_at_commands": "0x80",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x80"
+          ]
+        },
+        {
+          "pointer": "0x10ce80",
+          "bytes": 256,
+          "operation": "clean_mva",
+          "command_count": 8,
+          "first_operand": "0x10ce80",
+          "last_operand": "0x10cf60",
+          "operand_sha256": "18df7b946cc171ba465ebeff75ca31ae9af4b7a8ea1a50c97266bfb668052f1e",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        }
+      ],
+      "cp15_writes_observed_but_not_executed": 1032,
+      "stopped_before": "0xfe133b88",
+      "incoming_masks_restored": true
+    },
+    {
+      "case": "frame_sized_masked",
+      "bytes": 4194304,
+      "incoming_irq_fiq_masks": "0xc0",
+      "cache_requests": [
+        {
+          "pointer": "0x5c62c000",
+          "bytes": 4194304,
+          "operation": "clean_set_way",
+          "command_count": 512,
+          "first_operand": "0x0",
+          "last_operand": "0xc0000fe0",
+          "operand_sha256": "0c9182fcc5d9338ba49ea916862eeabbcaf8d4073d0b3475190c5527e047369c",
+          "irq_mask_at_commands": "0x80",
+          "observed_irq_fiq_masks_at_commands": [
+            "0xc0"
+          ]
+        },
+        {
+          "pointer": "0x5e000000",
+          "bytes": 4194304,
+          "operation": "clean_invalidate_set_way",
+          "command_count": 512,
+          "first_operand": "0x0",
+          "last_operand": "0xc0000fe0",
+          "operand_sha256": "0c9182fcc5d9338ba49ea916862eeabbcaf8d4073d0b3475190c5527e047369c",
+          "irq_mask_at_commands": "0x80",
+          "observed_irq_fiq_masks_at_commands": [
+            "0xc0"
+          ]
+        },
+        {
+          "pointer": "0x10ce80",
+          "bytes": 256,
+          "operation": "clean_mva",
+          "command_count": 8,
+          "first_operand": "0x10ce80",
+          "last_operand": "0x10cf60",
+          "operand_sha256": "18df7b946cc171ba465ebeff75ca31ae9af4b7a8ea1a50c97266bfb668052f1e",
+          "irq_mask_at_commands": "0x80",
+          "observed_irq_fiq_masks_at_commands": [
+            "0xc0"
+          ]
+        }
+      ],
+      "cp15_writes_observed_but_not_executed": 1032,
+      "stopped_before": "0xfe133b88",
+      "incoming_masks_restored": true
+    },
+    {
+      "case": "unaligned_short",
+      "bytes": 2,
+      "incoming_irq_fiq_masks": "0x0",
+      "cache_requests": [
+        {
+          "pointer": "0x5c62c01f",
+          "bytes": 2,
+          "operation": "clean_mva",
+          "command_count": 2,
+          "first_operand": "0x5c62c000",
+          "last_operand": "0x5c62c020",
+          "operand_sha256": "44c01b14a039a64b49c0bd86deaf8ea97514b283a6a4086b0ff11fc6f9f9d518",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        },
+        {
+          "pointer": "0x5e00001f",
+          "bytes": 2,
+          "operation": "clean_invalidate_mva",
+          "command_count": 2,
+          "first_operand": "0x5e000000",
+          "last_operand": "0x5e000020",
+          "operand_sha256": "ef2758540b74bef72eaa88fed8c4f703e9fb47ca5144fa2832acf046fc0b239a",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        },
+        {
+          "pointer": "0x10ce80",
+          "bytes": 256,
+          "operation": "clean_mva",
+          "command_count": 8,
+          "first_operand": "0x10ce80",
+          "last_operand": "0x10cf60",
+          "operand_sha256": "18df7b946cc171ba465ebeff75ca31ae9af4b7a8ea1a50c97266bfb668052f1e",
+          "irq_mask_at_commands": "0x0",
+          "observed_irq_fiq_masks_at_commands": [
+            "0x0"
+          ]
+        }
+      ],
+      "cp15_writes_observed_but_not_executed": 12,
+      "stopped_before": "0xfe133b88",
+      "incoming_masks_restored": true
+    }
+  ],
+  "native_calls_stubbed": false,
+  "cp15_writes_executed": false,
+  "cache_maintenance_validated": false,
+  "camera_binding_enabled": false,
+  "primary_live_mapping_validated": false,
+  "sensor_frame_lease_validated": false,
+  "limits": "Original copy wrapper, native semaphore fast path, classifier and cache-dispatch/helper scalar control flow with supplied class8 catch-all mapping, kernel objects and passive controller status. Each MCR is observed before execution and its four-byte instruction is explicitly omitted; only following scalar instructions resume. No cache state/effect or successful helper return is injected. Native DSB, CPSID and CPSR restoration execute without physical interrupt/cache simulation. IRQ masking and incoming mask restoration are checked; Cortex-A9 FIQ-bit observations are reported, not treated as Cortex-R4 FIQ validation. Source/destination markers are unmapped. Stops before controller start; no actual MPU map, cache coherence, DMA transfer, copied pixels, source ownership or timing is established."
+}

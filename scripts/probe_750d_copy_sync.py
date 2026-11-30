@@ -13,9 +13,11 @@ import struct
 from decrypt_750d_fir import MAIN_SHA256
 
 
-def probe(data, *, context_lifecycle=False):
+def probe(data, *, context_lifecycle=False, cache_operands=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
+    if context_lifecycle and cache_operands:
+        raise ValueError('Select one copy replay mode at a time')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_WRITE, UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A9, UC_ARM_REG_R0,
@@ -114,6 +116,126 @@ def probe(data, *, context_lifecycle=False):
                       (0xfe1826de, 0xfe182826), (0xfe175500, 0xfe175564),
                       (0xfe3ce0f4, 0xfe3ce0f8), (0xfe3cda0c, 0xfe3cda14),
                       (0x800072c0, 0x80007314), (0xfe22ccde, 0xfe22cce4))
+
+    if cache_operands:
+        from unicorn import UC_HOOK_MEM_READ
+        boundaries = {0xfe555b46: (UC_ARM_REG_R0, 'clean_mva'),
+                      0xfe555b68: (UC_ARM_REG_R2, 'clean_set_way'),
+                      0xfe555b94: (UC_ARM_REG_R0, 'clean_invalidate_mva'),
+                      0xfe555bbc: (UC_ARM_REG_R2, 'clean_invalidate_set_way')}
+        for label, source, destination, size, incoming_masks in (
+                ('below_threshold', 0x5c62c000, 0x5e000000, 0x3fff, 0),
+                ('threshold', 0x5c62c000, 0x5e000000, 0x4000, 0),
+                ('frame_sized_masked', 0x5c62c000, 0x5e000000, 0x400000, 0xc0),
+                ('unaligned_short', 0x5c62c01f, 0x5e00001f, 2, 0)):
+            uc = make_uc(1, irq_mask=incoming_masks)
+            for address in (0x25000, 0x40000, 0x52000, 0xd6030000):
+                uc.mem_map(address, 4096, UC_PROT_READ | UC_PROT_WRITE)
+            put(uc, 0x467c, [2])
+            put(uc, table + 24, [0, 0, 0, 1, 0, 7 | (2 << 16)])
+            put(uc, 0x40844, [handle])
+            put(uc, 0x40834, [handle + 2])
+            put(uc, 0x257a0, [1, 8, 1, 1])
+            put(uc, 0xd6030000, [0x10000000])
+            put(uc, 0x25774, [0x100000])
+            put(uc, 0x100000, [0, 0, 0, 0xffffffff, 8])
+            cache_groups, physical_reads = [], []
+
+            def cache_trace(emulator, address, _size, _):
+                if address == 0xfe133bac:
+                    cache_groups.append({'pointer': emulator.reg_read(UC_ARM_REG_R0),
+                                         'bytes': emulator.reg_read(UC_ARM_REG_R1),
+                                         'operation': emulator.reg_read(UC_ARM_REG_R2),
+                                         'commands': []})
+
+            def cache_read_guard(emulator, _access, address, width, _value, _):
+                if 0xd0000000 <= address < 0xe0000000:
+                    if (address, width) != (0xd6030000, 4):
+                        raise RuntimeError(f'Unexpected cache replay physical read {address:#x}/{width}')
+                    physical_reads.append(address)
+
+            uc.hook_add(UC_HOOK_CODE, cache_trace)
+            uc.hook_add(UC_HOOK_MEM_READ, cache_read_guard)
+            entry, first_call, cuts = 0xfe133eb3, True, 0
+            while True:
+                reached, _ = run(uc, entry, 0, destination,
+                                 extra_registers=((UC_ARM_REG_R2, source), (UC_ARM_REG_R3, size))
+                                                  if first_call else (),
+                                 reset_context=first_call,
+                                 extra_ranges=wrapper_ranges + ((0xfe555b36, 0xfe555bdc),),
+                                 extra_writable=((0x52230, 0x5224c), (0xd6030010, 0xd6030028)),
+                                 boundaries=tuple(boundaries) + (0xfe133b88, 0x1e0c), budget=2048)
+                first_call = False
+                if reached == 0xfe133b88:
+                    break
+                if reached not in boundaries or not cache_groups:
+                    raise RuntimeError('Cache replay did not reach its reviewed CP15/start boundary')
+                register, operation = boundaries[reached]
+                cache_groups[-1]['commands'].append((operation, uc.reg_read(register),
+                                                     uc.reg_read(UC_ARM_REG_CPSR) & 0xc0))
+                cuts += 1
+                if cuts > 1536:
+                    raise RuntimeError('Cache replay exceeded bounded CP15 observation count')
+                # Do not execute the MCR, emulate its effect or supply a return.
+                # Only resume scalar code immediately after this four-byte write.
+                entry = (reached + 4) | 1
+            if (len(cache_groups) != 3
+                    or [(g['pointer'], g['bytes'], g['operation']) for g in cache_groups[:2]]
+                       != [(source, size, 0), (destination, size, 1)]
+                    or cache_groups[2]['bytes'] != 256 or cache_groups[2]['operation'] != 0
+                    or cache_groups[2]['pointer'] & 31
+                    or not stack - 1024 <= cache_groups[2]['pointer'] <= stack - 256):
+                raise RuntimeError(f'{label}: wrong cache order '
+                                   f'{[(hex(g["pointer"]), g["bytes"], g["operation"]) for g in cache_groups]}')
+            summaries = []
+            for group in cache_groups:
+                large = group['bytes'] >= 0x4000
+                invalidate = group['operation'] == 1
+                expected_operation = 'clean_invalidate' if invalidate else 'clean'
+                expected_operation += '_set_way' if large else '_mva'
+                operands = ([way | line for way in (0, 0x40000000, 0x80000000, 0xc0000000)
+                             for line in range(0, 4096, 32)] if large else
+                            list(range(group['pointer'] & ~31, group['pointer'] + group['bytes'], 32)))
+                irq_mask = 0x80 if large and invalidate else incoming_masks & 0x80
+                if ([(operation, operand) for operation, operand, _ in group['commands']]
+                        != [(expected_operation, operand) for operand in operands]
+                        or any(masks & 0x80 != irq_mask for _, _, masks in group['commands'])):
+                    raise RuntimeError(f'{label}: wrong {expected_operation}: '
+                                       f'expected {len(operands)} commands/IRQ mask {irq_mask:#x}; '
+                                       f'actual {len(group["commands"])}, '
+                                       f'first {group["commands"][:2]}, last {group["commands"][-2:]}')
+                summaries.append({'pointer': hex(group['pointer']), 'bytes': group['bytes'],
+                                  'operation': expected_operation, 'command_count': len(operands),
+                                  'first_operand': hex(operands[0]), 'last_operand': hex(operands[-1]),
+                                  'operand_sha256': hashlib.sha256(struct.pack('<' + 'I' * len(operands), *operands)).hexdigest(),
+                                  'irq_mask_at_commands': hex(irq_mask),
+                                  'observed_irq_fiq_masks_at_commands': sorted({hex(masks) for _, _, masks in group['commands']})})
+            if (word(uc, table + 8) != 0 or word(uc, table + 32) != 0
+                    or word(uc, 0xd6030014) != source or word(uc, 0xd6030018) != destination
+                    or word(uc, 0xd6030010) != size - 1 or word(uc, 0xd6030028) != 0
+                    or uc.reg_read(UC_ARM_REG_CPSR) & 0xc0 != incoming_masks
+                    or physical_reads != [0xd6030000]):
+                raise RuntimeError('Wrong cache-prepared copy payload, mask restoration or hardware cut')
+            cases.append({'case': label, 'bytes': size, 'incoming_irq_fiq_masks': hex(incoming_masks),
+                          'cache_requests': summaries, 'cp15_writes_observed_but_not_executed': cuts,
+                          'stopped_before': '0xfe133b88', 'incoming_masks_restored': True})
+        return {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
+                'native_calls_stubbed': False, 'cp15_writes_executed': False,
+                'cache_maintenance_validated': False, 'camera_binding_enabled': False,
+                'primary_live_mapping_validated': False, 'sensor_frame_lease_validated': False,
+                'limits': 'Original copy wrapper, native semaphore fast path, classifier '
+                          'and cache-dispatch/helper scalar control flow with supplied class8 '
+                          'catch-all mapping, kernel objects and passive controller status. '
+                          'Each MCR is observed before execution and its four-byte instruction '
+                          'is explicitly omitted; only following scalar instructions resume. '
+                          'No cache state/effect or successful helper return is injected. '
+                          'Native DSB, CPSID and CPSR restoration execute without physical '
+                          'interrupt/cache simulation. IRQ masking and incoming mask '
+                          'restoration are checked; Cortex-A9 FIQ-bit observations are '
+                          'reported, not treated as Cortex-R4 FIQ validation. '
+                          'Source/destination markers are unmapped. '
+                          'Stops before controller start; no actual MPU map, cache coherence, '
+                          'DMA transfer, copied pixels, source ownership or timing is established.'}
 
     if context_lifecycle:
         from unicorn import UC_HOOK_MEM_READ
@@ -490,8 +612,11 @@ def main():
     parser.add_argument('main_record', type=Path)
     parser.add_argument('--context-lifecycle', action='store_true',
                         help='Connect native IRQ flag lifecycle to actual copy-wrapper admission')
+    parser.add_argument('--cache-operands', action='store_true',
+                        help='Observe original cache-helper operands across explicit unexecuted MCRs')
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes(), context_lifecycle=args.context_lifecycle), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), context_lifecycle=args.context_lifecycle,
+                           cache_operands=args.cache_operands), indent=2))
 
 
 if __name__ == '__main__':
