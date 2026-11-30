@@ -195,6 +195,15 @@ def main():
             pass
         else:
             raise RuntimeError('Writer dispatch accepted a missing writer-geometry stage')
+        for extra in ({'selector_history': True},
+                      {'select_movie_row': True, 'writer_geometry': True, 'selector_history': True}):
+            try:
+                geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                      publish_history=True, movie_property=True, **extra)
+            except ValueError:
+                pass
+            else:
+                raise RuntimeError('History selector accepted missing prerequisites or conditional writer mode')
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
@@ -229,7 +238,13 @@ def main():
                                                             movie_property=True,
                                                             select_movie_row=True,
                                                             writer_geometry=True,
-                                                            writer_dispatch=True)):
+                                                            writer_dispatch=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True,
+                                                            selector_history=True)):
                 try:
                     operation()
                 except ValueError:
@@ -287,6 +302,14 @@ def main():
         report['raw_writer_dispatch'] = {'evidence_matches': True,
                                          'both_record_length_and_hash_rejections': True,
                                          'unsupported_replay_mode_rejected': True}
+        expected_selector_history = json.loads((root / 'docs/evidence/750d-selector-history.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True,
+                                 select_movie_row=True, selector_history=True) != expected_selector_history:
+            raise RuntimeError('Native current-history selector replay differs from saved evidence')
+        report['selector_history'] = {'evidence_matches': True,
+                                     'both_record_length_and_hash_rejections': True,
+                                     'unsupported_replay_modes_rejected': True}
     print(json.dumps(report, indent=2))
 
 

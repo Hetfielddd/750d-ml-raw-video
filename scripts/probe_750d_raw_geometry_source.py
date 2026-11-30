@@ -9,6 +9,8 @@ Optional writer geometry feeds published fields into separately entered mode-3
 configuration, RAW arithmetic and descriptor packing, stopping before MMIO.
 Optional writer dispatch selects/publishes the actual method table from a
 supplied selector context, then enters configuration through the native caller.
+The separate history-selector mode binds the native current-history getter's
+record through the EVF object, without forcing the conditional writer route.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -25,7 +27,7 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
           movie_property=False, select_movie_row=False, writer_geometry=False,
-          writer_dispatch=False):
+          writer_dispatch=False, selector_history=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -43,11 +45,14 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Writer geometry requires native movie row selection')
     if writer_dispatch and not writer_geometry:
         raise ValueError('Writer dispatch requires the connected writer-geometry replay')
+    if selector_history and (not select_movie_row or writer_geometry):
+        raise ValueError('History selector requires native movie row selection without conditional writer geometry')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_R0, UC_ARM_REG_R1,
-                                   UC_ARM_REG_R2, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_R8,
+                                   UC_ARM_REG_R2, UC_ARM_REG_R4, UC_ARM_REG_R5,
+                                   UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8,
                                    UC_ARM_REG_SP, UC_ARM_REG_LR)
     base, caller, hist, profile, context = 0xfe0a0000, 0x100000, 0x101000, 0x102000, 0x103000
     stack, stop, published = 0x10d000, 0x10f000, 0x6b31c
@@ -109,7 +114,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             for address, size in ((0x1ac2000, 4096), (0x1ac4000, 4096),
                                   (0x200000, 0x60000)):
                 uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
-        if writer_dispatch:
+        if writer_dispatch or selector_history:
             for address in (0x27000, 0x2f000):
                 uc.mem_map(address, 4096, UC_PROT_READ | UC_PROT_WRITE)
         if publish_history:
@@ -237,6 +242,12 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe3d88c2, 0xfe3d88e4), (0xfe3d881c, 0xfe3d882e),
                        (0xfe3d8878, 0xfe3d8890), (0xfe3d889c, 0xfe3d88a0),
                        (0xfe2cfb24, 0xfe2cfb2e), (0xfe28db80, 0xfe28db86))
+        if selector_history:
+            ranges += ((0xfe4187e6, 0xfe418808), (0xfe2b8b64, 0xfe2b8b6a),
+                       (0xfe2b8bb2, 0xfe2b8bc0), (0xfe30a00e, 0xfe30a04c),
+                       (0xfe309eba, 0xfe309f14), (0xfe30a7a2, 0xfe30a7b4),
+                       (0xfe309e80, 0xfe309eba), (0xfe3ce0cc, 0xfe3ce0d0),
+                       (0xfe1c6a40, 0xfe1c6a5c), (0xfe2489c0, 0xfe248b34))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
         history_reads = set()
@@ -248,8 +259,15 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         selecting_view = False
         configuring_writer = False
         writer_calls = []
+        binding_history = False
+        history_selector_calls = []
+        bound_history_reads = []
 
         def code_guard(emulator, address, size, _):
+            if binding_history and address in (
+                    0xfe4187e6, 0xfe30a00e, 0xfe309eba, 0xfe309e80,
+                    0xfe1c6a40, 0xfe2489e2, 0xfe2489c0):
+                history_selector_calls.append(hex(address))
             if writer_dispatch and configuring_writer and address in (
                     0xfe1c6a40, 0xfe2489e2, 0xfe2489c0, 0xfe30a6cc,
                     0xfe1c6c3e, 0xfe28d8dc, 0xfe3d88c2, 0xfe3d881c, 0xfe2cfb24):
@@ -264,6 +282,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def read_guard(emulator, _access, address, size, _value, _):
+            if binding_history and context <= address < context + 4144:
+                bound_history_reads.append([address - context, size])
             if publish_history and context <= address < context + 4144:
                 history_reads.add(address - context)
             if profile <= address < profile + 256:
@@ -280,6 +300,10 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if binding_history and (any(lo <= address < address + size <= hi for lo, hi in (
+                    (published, published + 0x130), (0x10b100, 0x10b12c)))
+                    or size == 4 and address in (0x27258, 0x2725c, 0x27260, 0x2b324)):
+                return
             if configuring_writer and 0x10b000 <= address < address + size <= 0x10b120:
                 return
             if configuring_writer and writer_dispatch and size == 4 and address in (
@@ -564,6 +588,83 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             results[-1]['native_view_transitions'] = view_transitions
             results[-1]['view_disable_preserved_committed_context'] = True
             results[-1]['native_history_getter_after_view_disable'] = True
+        if selector_history:
+            # Native getter -> EVF parameter block -> native object binding.
+            # The host supplies object storage, not its history-record pointer.
+            binding_history = True
+            object_address, container, auxiliary = 0x10b100, 0x10b000, 0x10c000
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            run(0xfe2b8b64, 0xfe2b8b6a)
+            if uc.reg_read(UC_ARM_REG_R4) != context:
+                raise RuntimeError('Current-history getter selected another native record')
+            uc.mem_write(stack + 36, bytes(80))
+            put(object_address, words(0xfea517ec, 1)[0])
+            put(container + 60, object_address)
+            uc.reg_write(UC_ARM_REG_R5, container)
+            uc.reg_write(UC_ARM_REG_R8, 0)
+            uc.reg_write(UC_ARM_REG_R6, auxiliary)
+            run(0xfe2b8bb2, 0xfe30a04c)
+            if (words(object_address + 32, 3) != [auxiliary, context, 0]
+                    or words(published + 0x74 + 176, 3) != [auxiliary, context, 0]
+                    or uc.reg_read(UC_ARM_REG_SP) != stack - 16):
+                raise RuntimeError('Native EVF binding lost its history source pointer')
+            # The binder is stopped before its next downstream call. Enter a
+            # separate, reviewed consumer slice with the same bound object.
+            put(0x2b324, 19)
+            put(0x27258, 0)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_R4, object_address)
+            run(0xfe30a7a2, 0xfe3ce0fc)
+            continuations = []
+            rejected = False
+            for index in range(3):
+                continuation = uc.reg_read(UC_ARM_REG_LR) & ~1
+                if continuation == 0xfe248afc:
+                    rejected = True
+                    break
+                expected_continuation = (0xfe248a12, 0xfe248b1e, 0xfe2489d2)[index]
+                if continuation != expected_continuation:
+                    raise RuntimeError('Unexpected history-selector logger continuation')
+                continuations.append(hex(continuation))
+                if index == 2:
+                    run(continuation, 0xfe30a7b4)
+                else:
+                    run(continuation, 0xfe3ce0fc)
+            expected_row = {'movie_resolution_0_rate_2500': 5,
+                            'movie_resolution_1_rate_5000': None,
+                            'movie_resolution_2_rate_2500': 0,
+                            'movie_selector_14_direct': 5}[name]
+            if words(published, 15) != words(context + 4, 15):
+                raise RuntimeError('Native selector publication changed committed record fields')
+            covered = {byte for offset, size in bound_history_reads
+                       for byte in range(offset, offset + size)}
+            if covered != set(range(4, 76)) | set(range(1092, 1096)) | set(range(1100, 1104)):
+                raise RuntimeError('Wrong bound-history source-read provenance')
+            if expected_row is None:
+                if not rejected or words(0x27258, 1) != [0] or words(0x2b324, 1) != [19]:
+                    raise RuntimeError('Unsupported history context published a table')
+            elif (rejected or words(0x27258, 2) != [0xfea559f4 + expected_row * 72, expected_row]
+                  or words(0x2b324, 1) != [expected_row]
+                  or uc.reg_read(UC_ARM_REG_SP) != stack):
+                raise RuntimeError('Wrong native history-derived method selection')
+            expected_calls = [hex(a) for a in (0xfe4187e6, 0xfe30a00e, 0xfe309eba,
+                                               0xfe309e80, 0xfe1c6a40, 0xfe2489e2)]
+            if expected_row is not None:
+                expected_calls.append('0xfe2489c0')
+            if history_selector_calls != expected_calls:
+                raise RuntimeError('Wrong history binding/selector native call order')
+            if words(published + 0x74 + 124, 8) != published_fields:
+                raise RuntimeError('History binding changed the earlier EVF geometry')
+            results[-1]['native_history_selector'] = {
+                'native_calls_reached': history_selector_calls,
+                'native_published_selector_words': words(published, 3),
+                'native_selected_table_row': expected_row,
+                'stopped_before_invalid_context_diagnostic': rejected,
+                'logger_continuations': continuations,
+                'history_pointer_retained_through_native_binding': True,
+                'committed_record_byte_ranges_read': [[4, 76], [1092, 1096], [1100, 1104]],
+                'source_record_key_read': False,
+                'earlier_geometry_publication_preserved': True}
         if writer_geometry:
             # Conditional mode-3 method body; actual live method selection is
             # outside this replay. No geometry fields are rewritten by the host.
@@ -756,6 +857,17 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'initial_driver_and_resource_state_supplied': True,
                        'writer_logger_continuations': ['0xfe248a12', '0xfe248b1e',
                                                        '0xfe2489d2', '0xfe28d908']})
+    if selector_history:
+        report.update({'native_current_history_to_selector_binding_executed': True,
+                       'history_record_pointer_supplied_to_object_by_host': False,
+                       'native_history_binding_caller_slices': [['0xfe2b8b64', '0xfe2b8b6a'],
+                                                               ['0xfe2b8bb2', '0xfe2b8bc0']],
+                       'native_parameter_binding_stop': '0xfe30a04c',
+                       'binder_frame_retained_before_consumer_slice': True,
+                       'initial_objects_and_auxiliary_pointer_supplied': True,
+                       'unmodified_upstream_row_fields_zero_supplied': True,
+                       'live_writer_method_selection_validated': False,
+                       'selected_mode_methods_executed': False})
     return report
 
 
@@ -769,6 +881,7 @@ def main():
     parser.add_argument('--select-movie-row', action='store_true')
     parser.add_argument('--writer-geometry', action='store_true')
     parser.add_argument('--writer-dispatch', action='store_true')
+    parser.add_argument('--selector-history', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -777,7 +890,8 @@ def main():
                            movie_property=args.movie_property,
                            select_movie_row=args.select_movie_row,
                            writer_geometry=args.writer_geometry,
-                           writer_dispatch=args.writer_dispatch), indent=2))
+                           writer_dispatch=args.writer_dispatch,
+                           selector_history=args.selector_history), indent=2))
 
 
 if __name__ == '__main__':

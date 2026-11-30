@@ -41,6 +41,38 @@ The last two inputs reproduce prefixes present in the existing movie/HIST fixtur
 
 The practical next question is now specific: what creates the record referenced by the real object's offset 36, and what sets its words at +4 and +8 alongside +12? Until that identity and initialization are traced, the prior row-3 geometry remains conditional. This experiment does not remove all source fixtures or close roadmap milestone 4.
 
+## Current-history getter connected through native EVF binding
+
+A subsequent `--selector-history` mode in the geometry-source probe connects the existing original-property/movie/view/history replay to the selector without supplying a history pointer in the EVF object's field +36. This validates a conditional software binding in the PC fixture; live initialization and camera activation remain open.
+
+1. Original movie properties and view selection populate the selected parameter row, and the actual history commit saves its context in the ring, as in the earlier geometry experiment.
+2. Caller slice `0xFE2B8B64..0xFE2B8B6A` calls the original current-history getter `0xFE4187E6`. The getter reads the current ring index and returns the record previously committed by Canon code. The caller retains this pointer in R4.
+3. Separate caller slice `0xFE2B8BB2..0xFE2B8BC0` stores that retained R4 into its native stack parameter block and calls object-checked binder `0xFE30A00E`. The host does not copy the history pointer into that block or object.
+4. The binder stores input +68/+72/+76 into object +32/+36/+40 and calls configuration initializer `0xFE309EBA`. The same pointer reaches configuration +180. Execution stops at `0xFE30A04C` before the binder's next downstream call, with its original 16-byte frame retained; the full binder is not claimed to return.
+5. The separate consumer slice `0xFE30A7A2..0xFE30A7B4` then loads the same bound object. Its original context publisher reads the committed history record and invokes the actual selector/table publisher. No selector context or selected row is injected.
+
+The probe checks the native call order, pointer retention in both object and configuration, exact source-byte coverage, unchanged earlier EVF geometry words and the selected table or diagnostic boundary:
+
+| Supplied movie-property scenario | Native published selector words | Native outcome |
+| --- | --- | --- |
+| Resolution 0, rate key 2500 | `0 / 3 / 5` | Table row 5 |
+| Resolution 1, rate key 5000 | `0 / 1 / 6` | Stops before invalid-context diagnostic; no table published |
+| Resolution 2, rate key 2500 | `0 / 3 / 1` | Table row 0 |
+| Selector 14, direct profile | `0 / 1 / 5` | Table row 5 |
+
+These results now come through the native history getter and object binding rather than from copying the three-word prefixes into a new source fixture. **They still do not establish the real camera's table selection:** the initial parameter-row words not written by the tested property callbacks remain supplied zeros. In particular, the first selector discriminator is still derived from such an upstream zero. The experiment has not recovered its constructor or another original setter. Other initial objects, ancillary fields and the auxiliary pointer remain fixtures, and the original caller's earlier work is not executed.
+
+The source record's software key is not read by the context publisher. Connecting that record does not make its key a sensor-frame identity or prove RAW completion. The selected mode methods are deliberately not executed. This mode cannot be combined with `--writer-geometry` or `--writer-dispatch`: forcing row-3 configuration after the native selector chooses another outcome would hide the very condition being investigated.
+
+```sh
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin \
+  --property-record /private/750d-analysis/record-03.bin \
+  --alternate-geometry --publish-history --movie-property --select-movie-row \
+  --selector-history
+```
+
+[Derived binding evidence](evidence/750d-selector-history.json) is replayed by the aggregate verifier, including rejection of missing prerequisites, incompatible conditional-writer mode and unidentified records. Earlier geometry, writer-dispatch and standalone selector-source reports remain unchanged. The same three reviewed selector logger cuts apply; the invalid case stops before diagnostic execution. No physical registers, pixel DMA, cache operations or camera source bindings are enabled. Milestones 4 and 5 remain partial.
+
 ## Reproduction and limits
 
 ```sh
