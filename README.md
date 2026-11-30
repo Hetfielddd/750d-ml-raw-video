@@ -112,6 +112,7 @@ The `magiclantern` directory points to an exact upstream revision. Camera source
 - [750D register-shadow readers and the writer's message boundary](docs/750d-register-shadows.md)
 - [750D candidate RAW DMA destination and channel callback route](docs/750d-raw-destination.md)
 - [750D RAW geometry fields, row-size arithmetic and DMA packing](docs/750d-raw-geometry.md)
+- [750D source-record contract before writer-table selection](docs/750d-selector-source.md)
 - [750D RAW-component versus aggregate completion notifications](docs/750d-completion-events.md)
 - [How related cameras reached RAW video and the 750D port strategy](docs/similar-camera-raw.md)
 - [Experimental C frame-copy component and ARM execution tests](docs/raw14-copy-core.md)
