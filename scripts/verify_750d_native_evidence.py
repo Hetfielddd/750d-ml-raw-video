@@ -180,6 +180,13 @@ def main():
             pass
         else:
             raise RuntimeError('Movie row selection accepted a missing movie-property stage')
+        try:
+            geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                  publish_history=True, movie_property=True, writer_geometry=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Writer geometry accepted a missing native movie-row selection')
         changed_main, changed_properties = bytearray(data), bytearray(properties)
         changed_main[0] ^= 1
         changed_properties[0] ^= 1
@@ -201,7 +208,13 @@ def main():
                                                             alternate_geometry=True,
                                                             publish_history=True,
                                                             movie_property=True,
-                                                            select_movie_row=True)):
+                                                            select_movie_row=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True,
+                                                            writer_geometry=True)):
                 try:
                     operation()
                 except ValueError:
@@ -242,6 +255,14 @@ def main():
             raise RuntimeError('Native view selection replay differs from saved evidence')
         report['raw_view_selection'] = {'evidence_matches': True,
                                        'both_record_length_and_hash_rejections': True}
+        expected_writer = json.loads((root / 'docs/evidence/750d-raw-writer-geometry.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True,
+                                 select_movie_row=True, writer_geometry=True) != expected_writer:
+            raise RuntimeError('Native writer geometry replay differs from saved evidence')
+        report['raw_writer_geometry'] = {'evidence_matches': True,
+                                         'both_record_length_and_hash_rejections': True,
+                                         'unsupported_replay_mode_rejected': True}
     print(json.dumps(report, indent=2))
 
 

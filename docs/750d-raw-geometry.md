@@ -62,4 +62,28 @@ The experiment executes separate native slices with explicit registers and synth
 
 ## Consequence for the port
 
-The target-specific route now explains where width, height and the row-size selector enter this branch, and how its DMA geometry word is formed. The remaining work is to establish the actual caller values and active-mode conditions, confirm the packing on pixels, and connect completion to safe buffer ownership. None of these synthetic tests establishes a live RAW frame. The platform and camera-source gate remain disabled.
+The target-specific route now explains where width, height and the row-size selector enter this branch, and how its DMA geometry word is formed. The original-property replay below supplies a software source for these values. Active camera conditions, packing on pixels and completion tied to safe buffer ownership remain open. The platform and camera-source gate remain disabled.
+
+## Original-property output connected to the writer geometry
+
+The optional `--writer-geometry` replay extends the [native movie row selection](750d-raw-geometry-source.md#native-selection-and-deselection-of-the-movie-row) experiment. In the same scalar address space, original property lookup, movie property dispatch, view selection, history commit, parameter extraction and EVF publication now feed the mode-3 configuration slice, RAW arithmetic and descriptor packer. The host never rewrites width, height, packing selector or format flag after publication. Native configuration selects channel 1 from the nonzero published route word.
+
+| Supplied movie-property scenario | Native width x height | Format flag | Arithmetic multiplier | Bytes per row | Packed `yb_xb` |
+| --- | --- | --- | --- | --- | --- |
+| Resolution 0, rate key 2500 | 1600 x 1062 | 29 | 16 | 3200 | `0x04250C80` |
+| Resolution 1, rate key 5000 | 1600 x 638 | 80 | 16 | 3200 | `0x027D0C80` |
+| Resolution 2, rate key 2500 | 1600 x 638 | 80 | 16 | 3200 | `0x027D0C80` |
+| Selector 14, direct profile | 1028 x 636 | 18 | 16 | 2056 | `0x027B0808` |
+
+All four preserve the row size and height-minus-one through the native packer without truncation. The nonzero format values select the native multiplier 16; **29, 80 and 18 are flags, not sensor bit depths**. These software dimensions do not establish usable RAW recording resolutions or the actual sensor payload format.
+
+```sh
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin \
+  --property-record /private/750d-analysis/record-03.bin \
+  --alternate-geometry --publish-history --movie-property --select-movie-row \
+  --writer-geometry
+```
+
+[Saved evidence](evidence/750d-raw-writer-geometry.json) contains derived values only. The aggregate verifier replays it and rejects missing prerequisite stages and unidentified inputs. Existing probe modes and their saved evidence remain unchanged.
+
+This is a connection of separately entered native slices, **conditional on choosing the mode-3 method body**. It does not execute the live method selector, full RAW initializer, register stores, DMA or sensor. Descriptor scratch, state, shadow storage and initial manager/owner state remain explicit fixtures. The packer stops before its first physical-write helper; no MMIO is mapped. The scoped RAW driver/table alias does not overwrite the primary ARM memcpy pages used earlier in this experiment. Cortex-A15 provides scalar integer division support and does not emulate the camera's processors or timing. No frame contents, completion or buffer lease are validated.

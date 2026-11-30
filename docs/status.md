@@ -9,6 +9,7 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Original property/movie/HIST/EVF output now feeds the conditional mode-3 writer geometry and native DMA descriptor packer without host replacement of geometry fields. Four cases preserve row size and height; live method selection, sensor format and completed-frame ownership remain open. [Connected writer geometry](750d-raw-geometry.md#original-property-output-connected-to-the-writer-geometry).
 - The copy wrapper's class-8 cache path now has checked source/destination/descriptor operands across explicit unexecuted CP15 writes. Four cases qualify the 16 KiB branch threshold, 32-byte range coverage and fixed 256-byte descriptor-block maintenance request. Live primary attributes and cache effects remain unverified. [Cache operands](750d-copy-cache.md).
 - HEAD2 event 5 now crosses actual primary FIFO enqueue/dequeue into the EVF worker without a supplied receive pointer. The native task route reaches state 5 / event 5 outside IRQ context, where a separate candidate-copy request reaches preparation. Sensor-frame ownership and the copy interval remain unverified. [EVF task context](750d-evf-task-context.md).
 - The actual primary IRQ flag lifecycle now feeds copy-wrapper admission: requests are rejected while outer/nested IRQ context remains active; after the native outer flag clear, the same request reaches controller preparation. The live EVF hook context and safe source lifetime remain unverified. [Copy context](750d-copy-context.md).

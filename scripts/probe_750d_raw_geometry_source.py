@@ -5,6 +5,8 @@ The default replay supplies a profile; an identified property record enables
 native profile lookup and bank publication. Its optional alternate branch also
 executes native parameter setup and table selection. Optional history publication
 feeds that path from a supplied upstream row through the actual ring commit.
+Optional writer geometry feeds published fields into separately entered mode-3
+configuration, RAW arithmetic and descriptor packing, stopping before MMIO.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -20,7 +22,7 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 
 
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
-          movie_property=False, select_movie_row=False):
+          movie_property=False, select_movie_row=False, writer_geometry=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -34,11 +36,13 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Movie property requires native history publication')
     if select_movie_row and not movie_property:
         raise ValueError('Movie row selection requires the movie-property replay')
+    if writer_geometry and not select_movie_row:
+        raise ValueError('Writer geometry requires native movie row selection')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_R0, UC_ARM_REG_R1,
-                                   UC_ARM_REG_R2, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R8,
+                                   UC_ARM_REG_R2, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_R8,
                                    UC_ARM_REG_SP, UC_ARM_REG_LR)
     base, caller, hist, profile, context = 0xfe0a0000, 0x100000, 0x101000, 0x102000, 0x103000
     stack, stop, published = 0x10d000, 0x10f000, 0x6b31c
@@ -91,6 +95,15 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                               (0x43000, 4096), (0x6b000, 4096)):
             uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
         uc.mem_map(stop, 4096, UC_PROT_READ | UC_PROT_EXEC)
+        if writer_geometry:
+            # Scoped RAW driver/table alias, separate from the primary memcpy pages.
+            for runtime in (0x8000c000, 0x8000f000):
+                source = runtime + 0x7e7473e0
+                uc.mem_map(runtime, 4096, UC_PROT_READ | UC_PROT_EXEC)
+                uc.mem_write(runtime, data[source - base:source - base + 4096])
+            for address, size in ((0x1ac2000, 4096), (0x1ac4000, 4096),
+                                  (0x200000, 0x60000)):
+                uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
         if publish_history:
             uc.mem_map(0x42000, 4096, UC_PROT_READ | UC_PROT_WRITE)
         if movie_property:
@@ -205,6 +218,10 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe3c70ae, 0xfe3c70dc), (0xfe3c7134, 0xfe3c714a),
                        (0xfe3c8f2c, 0xfe3c8f86), (0xfe3c67fe, 0xfe3c68ce),
                        (0xfe3c68ee, 0xfe3c6900))
+        if writer_geometry:
+            ranges += ((0xfe28d9f6, 0xfe28da36), (0xfe83952c, 0xfe839536),
+                       (0xfe83954e, 0xfe839560), (0x8000c67e, 0x8000c700),
+                       (0x8000c454, 0x8000c460))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
         history_reads = set()
@@ -214,6 +231,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         publishing_history = False
         setting_movie = False
         selecting_view = False
+        configuring_writer = False
 
         def code_guard(emulator, address, size, _):
             if address == 0xfe446d6a:
@@ -242,6 +260,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if configuring_writer and 0x10b000 <= address < address + size <= 0x10b120:
+                return
             if selecting_view:
                 if stack - 320 <= address < address + size <= stack:
                     return
@@ -520,6 +540,47 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             results[-1]['native_view_transitions'] = view_transitions
             results[-1]['view_disable_preserved_committed_context'] = True
             results[-1]['native_history_getter_after_view_disable'] = True
+        if writer_geometry:
+            # Conditional mode-3 method body; actual live method selection is
+            # outside this replay. No geometry fields are rewritten by the host.
+            driver, config, state = 0x10b000, published + 0x74, 0x1ac2220
+            configuring_writer = True
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            uc.reg_write(UC_ARM_REG_LR, stop | 1)
+            uc.reg_write(UC_ARM_REG_R4, config)
+            uc.reg_write(UC_ARM_REG_R1, driver)
+            uc.reg_write(UC_ARM_REG_R8, 0)
+            run(0xfe28d9f6, 0xfe28da36)
+            native_fields = words(driver + 148, 5)
+            if words(driver + 144, 1) != [1] or native_fields != published_fields[:5]:
+                raise RuntimeError('Writer did not consume the published geometry')
+            uc.reg_write(UC_ARM_REG_R4, driver + 144)
+            run(0xfe83952c, 0xfe839536)
+            bits = uc.reg_read(UC_ARM_REG_R7)
+            # Explicit scratch/state fixtures; no native initializer or MMIO.
+            uc.mem_write(stack + 4, bytes(48))
+            put(state + 28, 1)
+            put(0x1ac40a4, 0x200000)
+            uc.reg_write(UC_ARM_REG_R5, state)
+            run(0xfe83954e, 0xfe839560)
+            descriptor = uc.reg_read(UC_ARM_REG_R1)
+            pitch, yb = words(descriptor + 24, 1)[0], words(descriptor + 32, 1)[0]
+            packing, flag, width, height, route = native_fields
+            if (bits != (16 if flag else 14) or pitch != (width * bits) >> 3
+                    or yb != height - 1 or uc.reg_read(UC_ARM_REG_R0) != 1):
+                raise RuntimeError('Writer geometry arithmetic mismatch')
+            run(0x8000c67e, 0x8000c700)
+            packed = words(uc.reg_read(UC_ARM_REG_SP), 8)
+            size_word = (pitch | (yb << 16)) & 0x7ffffffe
+            if packed != [0, size_word, 0, 0, 0, 0, 0, 0] or (
+                    packed[1] & 0xffff, packed[1] >> 16) != (pitch, yb):
+                raise RuntimeError('Published geometry truncated in native packer')
+            results[-1]['native_writer_geometry'] = {
+                'channel': 1, 'packing_selector': packing, 'format_flag': flag,
+                'width': width, 'height': height, 'route': route,
+                'row_bit_multiplier': bits, 'line_bytes': pitch,
+                'height_minus_one': yb, 'packed_yb_xb': hex(packed[1]),
+                'published_geometry_preserved': True}
     report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': results,
             'scalar_cpu_model': 'Cortex-A15 (integer division support; not a camera emulator)',
             'producer': '0xfe2ce954', 'geometry_provider': '0xfe2ce600',
@@ -584,6 +645,15 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'supplied_owner_state_152': 0,
                        'supplied_owner_state_4828': 0,
                        'live_property_delivery_validated': False})
+    if writer_geometry:
+        report.update({'conditional_mode_3_writer_geometry_executed': True,
+                       'native_writer_configuration_slice': ['0xfe28d9f6', '0xfe28da36'],
+                       'geometry_fields_supplied_after_publication': False,
+                       'descriptor_scratch_and_shadow_supplied': True,
+                       'live_writer_method_selection_validated': False,
+                       'native_raw_initializer_executed': False,
+                       'physical_stores_executed': False,
+                       'driver_alias_delta': '0x7e7473e0'})
     return report
 
 
@@ -595,13 +665,15 @@ def main():
     parser.add_argument('--publish-history', action='store_true')
     parser.add_argument('--movie-property', action='store_true')
     parser.add_argument('--select-movie-row', action='store_true')
+    parser.add_argument('--writer-geometry', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
                            alternate_geometry=args.alternate_geometry,
                            publish_history=args.publish_history,
                            movie_property=args.movie_property,
-                           select_movie_row=args.select_movie_row), indent=2))
+                           select_movie_row=args.select_movie_row,
+                           writer_geometry=args.writer_geometry), indent=2))
 
 
 if __name__ == '__main__':
