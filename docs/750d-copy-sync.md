@@ -24,7 +24,7 @@ With empty count 0 and upper timeout argument 0, the upper function supplies a *
 
 For a full supplied binary object (count equals maximum 1), the inner give routine leaves the count unchanged and returns an error, but the enclosing native kernel wrapper discards that result and returns zero. The upper give function consequently also returns zero. Repeated give is not an independently observable completion count in this experiment.
 
-Invalid zero/odd handles, an incorrect generation, an out-of-range index and a supplied nonzero context gate at `0x44F8` reach the actual assertion/logger boundary `0x1E0C` without modifying the object's count. The logger is not executed. The exact live meaning and permitted values of the context globals remain unverified.
+Invalid zero/odd handles, an incorrect generation, an out-of-range index and a supplied nonzero context gate at `0x44F8` reach the actual assertion/logger boundary `0x1E0C` without modifying the object's count. The logger is not executed. A separate [IRQ-context lifecycle replay](750d-copy-context.md) now links that gate to the actual primary IRQ prelude and outer/nested exit, then checks admission of the public copy wrapper using those native-written values. The live EVF hook's context and all-context channel safety remain unverified.
 
 Four further cases execute the actual copy IRQ for each channel with an artificial status 8 and a valid supplied completion handle. The IRQ calls its real signal veneer, the actual give path changes count 0 to 1 and returns. A subsequent actual take consumes that same native-written count back to zero. These directly invoked handlers do not establish interrupt delivery or device completion.
 

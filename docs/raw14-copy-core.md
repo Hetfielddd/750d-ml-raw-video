@@ -48,6 +48,7 @@ A separate [frame queue](raw14-queue.md) now provides publication and writer own
 
 1. Supply descriptors from verified Canon/ML buffer allocation metadata.
 2. Wrap a verified 750D synchronous copy primitive with the correct cache and channel contract.
+   The native candidate's blocking semaphore path rejects an IRQ-context flag set by the original primary interrupt prelude. A [connected native replay](750d-copy-context.md) now qualifies this restriction; neither IRQ masking alone nor a callback name establishes permitted context. Deferred copying also requires retaining source ownership until completion.
 3. Connect the successful completion path to recorder slot publication; reject or discard failed frames.
 4. Coordinate EVF synchronization and capture-buffer redirection with the recorder, using verified 750D register/function addresses.
 

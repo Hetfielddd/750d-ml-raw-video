@@ -86,6 +86,17 @@ def verify(data, root):
     expected_active_stop = json.loads((root / 'docs/evidence/750d-driver-stop-active.json').read_text(encoding='utf-8'))
     if driver_stop_probe(data, full_stop=True, active_processing=True) != expected_active_stop:
         raise RuntimeError('Active driver stop differs from saved evidence')
+    from probe_750d_copy_sync import probe as copy_sync_probe
+    for invalid in (b'', changed):
+        try:
+            copy_sync_probe(invalid, context_lifecycle=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Copy-context replay accepted an unidentified main record')
+    expected_copy_context = json.loads((root / 'docs/evidence/750d-copy-context.json').read_text(encoding='utf-8'))
+    if copy_sync_probe(data, context_lifecycle=True) != expected_copy_context:
+        raise RuntimeError('Copy-context replay differs from saved evidence')
     return {'passed': True, 'probe_count': len(results), 'probes': results,
             'raw_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
                          'wrong_hash_rejected': True},
@@ -93,6 +104,8 @@ def verify(data, root):
                             'wrong_hash_rejected': True},
             'driver_stop_active': {'evidence_matches': True, 'wrong_length_rejected': True,
                                    'wrong_hash_rejected': True, 'unsupported_mode_rejected': True},
+            'copy_context': {'evidence_matches': True, 'wrong_length_rejected': True,
+                             'wrong_hash_rejected': True},
             'camera_accessed': False, 'sensor_dma_emulated': False}
 
 

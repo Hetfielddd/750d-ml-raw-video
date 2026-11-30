@@ -1,0 +1,52 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "cases": [
+    {
+      "case": "outer_irq_copy_rejected",
+      "native_nesting": 1,
+      "native_irq_context_flag": 1,
+      "stopped_before": "0x1e0c",
+      "channel_lock_count": 1,
+      "copy_submission_prepared": false,
+      "controller_start_executed": false
+    },
+    {
+      "case": "nested_irq_exit_copy_still_rejected",
+      "native_nesting": 1,
+      "native_irq_context_flag": 1,
+      "stopped_before": "0x1e0c",
+      "channel_lock_count": 1,
+      "copy_submission_prepared": false,
+      "controller_start_executed": false
+    },
+    {
+      "case": "outer_irq_exit_copy_prepared",
+      "native_nesting": 0,
+      "native_irq_context_flag": 0,
+      "stopped_before": "0xfe133b88",
+      "channel_lock_count": 0,
+      "copy_submission_prepared": true,
+      "controller_start_executed": false
+    }
+  ],
+  "native_irq_nesting_sequence": [
+    0,
+    1,
+    2,
+    1,
+    0
+  ],
+  "native_irq_flag_sequence": [
+    0,
+    1,
+    1,
+    1,
+    0
+  ],
+  "native_calls_stubbed": false,
+  "camera_binding_enabled": false,
+  "full_irq_handler_executed": false,
+  "sensor_frame_lease_validated": false,
+  "limits": "Same-emulator native scalar IRQ prefix/exit slices and public copy wrapper. Architectural exception save/CPS, interrupt dispatch, callbacks, RFE and scheduling are not executed. Native outer prefix selects its saved frame and sets flag; a supplied distinct stack admits a nested scalar entry. CPU context restoration omits dispatch explicitly and does not restore RAM. Copy invocations use separate supplied stacks with the same incoming IRQ mask. The two IRQ-flag cases stop before assertion logger with objects and controller unchanged. After native outer flag clear the 4096-byte request reaches, but does not execute, controller start. Kernel objects, class4 mapping and controller status in passive RAM are supplied; native DSB executes without cache modeling. No image buffers, hardware transfer, wakeup, frame/cache ownership or safe live hook/copy channel assignment is established."
+}

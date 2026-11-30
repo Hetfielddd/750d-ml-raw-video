@@ -13,7 +13,7 @@ import struct
 from decrypt_750d_fir import MAIN_SHA256
 
 
-def probe(data):
+def probe(data, *, context_lifecycle=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
@@ -108,6 +108,128 @@ def probe(data):
                                  or uc.reg_read(UC_ARM_REG_CPSR) & 0x80 != initial_irq_mask):
             raise RuntimeError('Synchronization did not restore stack/IRQ mask')
         return reached[0], trace
+
+    wrapper_ranges = ((0xfe133acc, 0xfe133ad0), (0xfe133b22, 0xfe133bdc),
+                      (0xfe133bdc, 0xfe133dc0), (0xfe133df8, 0xfe133eec),
+                      (0xfe1826de, 0xfe182826), (0xfe175500, 0xfe175564),
+                      (0xfe3ce0f4, 0xfe3ce0f8), (0xfe3cda0c, 0xfe3cda14),
+                      (0x800072c0, 0x80007314), (0xfe22ccde, 0xfe22cce4))
+
+    if context_lifecycle:
+        from unicorn import UC_HOOK_MEM_READ
+        literals = struct.unpack_from('<3I', data, 0xfe0cd1e0 - base)
+        if literals != (0x44d0, 0x80000800, 0x44f8):
+            raise RuntimeError('Unexpected native IRQ nesting/stack/context literals')
+        uc = make_uc(1, irq_mask=0x80)
+        for address in (0x25000, 0x40000, 0x52000, 0xd6030000):
+            uc.mem_map(address, 4096, UC_PROT_READ | UC_PROT_WRITE)
+        put(uc, 0x467c, [2])
+        put(uc, table + 24, [0, 0, 0, 1, 0, 7 | (2 << 16)])
+        put(uc, 0x40844, [handle])
+        put(uc, 0x40834, [handle + 2])
+        put(uc, 0x257a0, [1, 8, 1, 1])
+        put(uc, 0xd6030000, [0x10000000])
+        put(uc, 0x25774, [0x100000])
+        put(uc, 0x100000, [0, 0, 0, 0xffffffff, 4])
+        physical_reads = []
+
+        def read_guard(emulator, _access, address, size, _value, _):
+            if 0xd0000000 <= address < 0xe0000000:
+                if (address, size) != (0xd6030000, 4):
+                    raise RuntimeError(f'Unexpected copy-context physical read {address:#x}/{size}')
+                physical_reads.append(address)
+
+        uc.hook_add(UC_HOOK_MEM_READ, read_guard)
+        irq_ranges = ((0xfe0cd138, 0xfe0cd16a), (0xfe0cd19a, 0xfe0cd1b2))
+        irq_writable = ((0x44d0, 0x44d4), (0x44f8, 0x44fc))
+        untouched_objects = bytes(uc.mem_read(table, 48))
+        nesting, flags = [word(uc, 0x44d0)], [word(uc, 0x44f8)]
+
+        def check_irq_stage(entry, boundary, expected_count, expected_flag,
+                            *, reset_context=False, local_stack=stack):
+            reached, _ = run(uc, entry, reset_context=reset_context, local_stack=local_stack,
+                             extra_ranges=irq_ranges, extra_writable=irq_writable,
+                             boundaries=(boundary,))
+            if (reached != boundary or word(uc, 0x44d0) != expected_count
+                    or word(uc, 0x44f8) != expected_flag
+                    or bytes(uc.mem_read(table, 48)) != untouched_objects):
+                raise RuntimeError('Wrong native IRQ context lifecycle')
+            nesting.append(expected_count)
+            flags.append(expected_flag)
+
+        # Enter after architectural exception save/CPS, then retain all native
+        # writes. Stop before IRQ controller/callback dispatch, not after it.
+        check_irq_stage(0xfe0cd139, 0xfe0cd16a, 1, 1, reset_context=True)
+        if uc.reg_read(UC_ARM_REG_SP) != 0x80000800 or uc.reg_read(UC_ARM_REG_R5) != stack - 56:
+            raise RuntimeError('Wrong native outer IRQ stack selection')
+        outer_context = uc.context_save()
+        outer_saved_stack = uc.reg_read(UC_ARM_REG_R5)
+        request_writes = ((0x52230, 0x5224c), (0xd6030010, 0xd6030028),
+                          (table + 32, table + 36), (0x10ac00, 0x10b000))
+
+        def try_copy(label, allowed):
+            before = bytes(uc.mem_read(table, 48)), bytes(uc.mem_read(0x52230, 28)), bytes(uc.mem_read(0xd6030000, 64))
+            if uc.reg_read(UC_ARM_REG_CPSR) & 0x80 != 0x80:
+                raise RuntimeError('Copy-context comparison changed its incoming IRQ mask')
+            reached, _ = run(uc, 0xfe133eb3, 0, 0x5e000000, local_stack=0x10b000,
+                             extra_registers=((UC_ARM_REG_R2, 0x5c62c000), (UC_ARM_REG_R3, 4096)),
+                             extra_ranges=wrapper_ranges, extra_writable=request_writes,
+                             boundaries=(0x1e0c, 0xfe133b88), budget=2048)
+            if reached != (0xfe133b88 if allowed else 0x1e0c):
+                raise RuntimeError('Wrong copy admission for native IRQ context')
+            if uc.reg_read(UC_ARM_REG_CPSR) & 0x80 != 0x80:
+                raise RuntimeError('Copy-context stage did not preserve its incoming IRQ mask')
+            if allowed:
+                if (word(uc, table + 8) != 0 or word(uc, table + 32) != 0
+                        or [word(uc, 0xd6030010 + offset) for offset in (0, 4, 8)]
+                           != [4095, 0x5c62c000, 0x5e000000]
+                        or word(uc, 0xd6030028) != 0):
+                    raise RuntimeError('Wrong copy preparation after outer IRQ context clear')
+            elif before != (bytes(uc.mem_read(table, 48)), bytes(uc.mem_read(0x52230, 28)),
+                            bytes(uc.mem_read(0xd6030000, 64))):
+                raise RuntimeError('Rejected IRQ-context copy changed objects/controller')
+            cases.append({'case': label, 'native_nesting': word(uc, 0x44d0),
+                          'native_irq_context_flag': word(uc, 0x44f8),
+                          'stopped_before': hex(reached), 'channel_lock_count': word(uc, table + 8),
+                          'copy_submission_prepared': allowed, 'controller_start_executed': False})
+
+        try_copy('outer_irq_copy_rejected', False)
+        uc.context_restore(outer_context)
+        # A supplied distinct stack stands in for the nested architectural
+        # entry. The original scalar prefix still increments native nesting.
+        check_irq_stage(0xfe0cd139, 0xfe0cd16a, 2, 1,
+                        reset_context=True, local_stack=0x10a000)
+        if uc.reg_read(UC_ARM_REG_R5) != outer_saved_stack:
+            raise RuntimeError('Nested IRQ prefix overwrote outer saved stack')
+        check_irq_stage(0xfe0cd19b, 0xfe0cd1cc, 1, 1, local_stack=0x10a000)
+        try_copy('nested_irq_exit_copy_still_rejected', False)
+        # This declared middle cut omits IRQ dispatch; only CPU registers are
+        # restored. Native nesting/flag/object writes remain in the same RAM.
+        uc.context_restore(outer_context)
+        check_irq_stage(0xfe0cd19b, 0xfe0cd1b2, 0, 0)
+        if uc.reg_read(UC_ARM_REG_SP) != outer_saved_stack:
+            raise RuntimeError('Outer IRQ exit did not restore its native saved stack')
+        try_copy('outer_irq_exit_copy_prepared', True)
+        if physical_reads != [0xd6030000] * 3:
+            raise RuntimeError('Wrong copy admission controller-read count')
+        return {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
+                'native_irq_nesting_sequence': nesting, 'native_irq_flag_sequence': flags,
+                'native_calls_stubbed': False, 'camera_binding_enabled': False,
+                'full_irq_handler_executed': False, 'sensor_frame_lease_validated': False,
+                'limits': 'Same-emulator native scalar IRQ prefix/exit slices and public '
+                          'copy wrapper. Architectural exception save/CPS, interrupt dispatch, '
+                          'callbacks, RFE and scheduling are not executed. Native outer '
+                          'prefix selects its saved frame and sets flag; a supplied distinct '
+                          'stack admits a nested scalar entry. CPU context restoration omits '
+                          'dispatch explicitly and does not restore RAM. Copy invocations '
+                          'use separate supplied stacks with the same incoming IRQ mask. '
+                          'The two IRQ-flag cases stop before assertion logger with objects '
+                          'and controller unchanged. After native outer flag clear the '
+                          '4096-byte request reaches, but does not execute, controller start. '
+                          'Kernel objects, class4 mapping and controller status in passive '
+                          'RAM are supplied; native DSB executes without cache modeling. '
+                          'No image buffers, hardware transfer, wakeup, frame/cache ownership '
+                          'or safe live hook/copy channel assignment is established.'}
 
     for irq_mask in (0, 0x80):
         uc = make_uc(1, irq_mask)
@@ -204,11 +326,6 @@ def probe(data):
                       'lock_count_sequence': [0, 1], 'callback_argument_preserved': True,
                       'callback_executed': False, 'passed': True})
 
-    wrapper_ranges = ((0xfe133acc, 0xfe133ad0), (0xfe133b22, 0xfe133bdc),
-                      (0xfe133bdc, 0xfe133dc0), (0xfe133df8, 0xfe133eec),
-                      (0xfe1826de, 0xfe182826), (0xfe175500, 0xfe175564),
-                      (0xfe3ce0f4, 0xfe3ce0f8), (0xfe3cda0c, 0xfe3cda14),
-                      (0x800072c0, 0x80007314), (0xfe22ccde, 0xfe22cce4))
     for scenario in ('zero_size', 'irq_status_8', 'irq_status_1', 'missing_signal', 'stale_signal'):
         uc = make_uc(1)
         for address in (0x25000, 0x40000, 0x52000, 0xd6030000):
@@ -371,8 +488,10 @@ def probe(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
+    parser.add_argument('--context-lifecycle', action='store_true',
+                        help='Connect native IRQ flag lifecycle to actual copy-wrapper admission')
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes()), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), context_lifecycle=args.context_lifecycle), indent=2))
 
 
 if __name__ == '__main__':
