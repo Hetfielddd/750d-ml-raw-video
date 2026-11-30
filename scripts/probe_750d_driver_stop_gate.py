@@ -13,12 +13,15 @@ import struct
 
 from decrypt_750d_fir import MAIN_SHA256
 from native_750d_processing_stop import (SOURCE_RANGES as PROCESSING_RANGES,
-    TARGETS as PROCESSING_TARGETS, configuration as processing_configuration)
+    ACTIVE_RANGES, targets as processing_targets, table_sources,
+    configuration as processing_configuration)
 
 
-def probe(data, *, full_stop=False):
+def probe(data, *, full_stop=False, active_processing=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
+    if active_processing and not full_stop:
+        raise ValueError('Active processing requires the full-stop replay')
     from unicorn import (Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_READ,
                          UC_PROT_WRITE, UC_PROT_EXEC)
@@ -48,9 +51,9 @@ def probe(data, *, full_stop=False):
                      (0xfe74bbd4, 0xfe74bc06), (0xfe74bda2, 0xfe74bddc),
                      (0xfe74bcd4, 0xfe74bcf2), (0xfe74f9b4, 0xfe74f9b8))
     ranges += tuple((lo - delta, hi - delta) for lo, hi in kernel_ranges)
-    processing_stores = processing_configuration(data) if full_stop else []
+    source_ranges = PROCESSING_RANGES + (ACTIVE_RANGES if active_processing else ())
     if full_stop:
-        ranges += tuple((lo - app_delta, hi - app_delta) for lo, hi in PROCESSING_RANGES)
+        ranges += tuple((lo - app_delta, hi - app_delta) for lo, hi in source_ranges)
         ranges += ((0xfe750ed6, 0xfe750ef0), (0xfe750efc, 0xfe750f00),
                    (0xfe74f3e4, 0xfe74f3e8), (0xfe74f128, 0xfe74f12c),
                    (0xfe74f188, 0xfe74f18c), (0xfe74f238, 0xfe74f23c),
@@ -73,7 +76,18 @@ def probe(data, *, full_stop=False):
     if full_stop:
         inputs.append(('raw_uninitialized', 0x7f, False, False))
         inputs.append(('raw_started', 0x7f, False, True))
+    if active_processing:
+        inputs = [(name, 0x7f, False, True) for name in
+                  ('branch40_only', 'table_save_only', 'both_branches', 'raw_started')]
     for name, flags, timer, raw_initialized in inputs:
+        branch40 = active_processing and name != 'table_save_only'
+        save_tables = active_processing and name != 'branch40_only'
+        processing_stores = processing_configuration(data, branch40, save_tables) if full_stop else []
+        expected_targets = processing_targets(branch40, save_tables)
+        sources = table_sources(data) if save_tables else []
+        destinations = [0x104000 + index * 4096 for index in range(4)] if save_tables else []
+        table_payloads = [struct.pack('<256I', *(0xc0000000 | (index << 16) | word
+                                               for word in range(256))) for index in range(4)]
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
         rx, rw = UC_PROT_READ | UC_PROT_EXEC, UC_PROT_READ | UC_PROT_WRITE
@@ -86,7 +100,7 @@ def probe(data, *, full_stop=False):
         if full_stop:
             pages += ((0x8000f000, 0x8000f000 + delta),)
             existing = {page for page, _ in pages}
-            for lo, hi in PROCESSING_RANGES + ((0xfe839690, 0xfe8396b0),
+            for lo, hi in source_ranges + ((0xfe839690, 0xfe8396b0),
                                               (0xfe83a724, 0xfe83a78c)):
                 # Reviewed helpers also load forward PC-relative literals;
                 # their pages are read-only and outside executable guards.
@@ -111,6 +125,9 @@ def probe(data, *, full_stop=False):
             uc.mem_map(0x1ad7000, 0x3000, rw)
             for page in sorted({address & ~4095 for address, _ in processing_stores}):
                 uc.mem_map(page, 4096, rw)
+            for page in sorted({address & ~4095 for address in sources}):
+                if not any(lo <= page and page + 4095 <= hi for lo, hi, _ in uc.mem_regions()):
+                    uc.mem_map(page, 4096, rw)
         uc.mem_map(stop, 4096, rx)
 
         def put(address, value):
@@ -131,8 +148,17 @@ def probe(data, *, full_stop=False):
         put(0x1ac05b8, event)
         put(0x1ac011c, 1)
         put(0x1ac40a4, shadow)
+        if active_processing:
+            put(0x1ad7ba8 + 40, int(branch40))
+            put(0x1ad7ba8 + 44, int(save_tables))
+            for index, (source, destination, payload) in enumerate(zip(sources, destinations, table_payloads)):
+                put(0x1ad7ba8 + 64 + index * 4, destination)
+                uc.mem_write(source, payload)
+                uc.mem_write(shadow + (source & 0x7ffff), b'\x5a' * 1024)
+                uc.mem_write(destination, b'\xcc' * 4096)
         uc.reg_write(UC_ARM_REG_CPSR, 0x13)
         errors, reached, writes, calls, wait_returns, processing_calls = [], [], [], [], [], []
+        table_reads, table_writes = [], []
         boundary = stop
         allowed = {driver + 40, event + 8, trigger, shadow + (trigger & 0x7ffff)}
         driver_targets = [0xfe750e8a, 0xfe74f1e8, 0xfe751c04]
@@ -159,16 +185,24 @@ def probe(data, *, full_stop=False):
                 emulator.emu_stop()
             if address in driver_targets:
                 calls.append(address)
-            if full_stop and address + app_delta in PROCESSING_TARGETS:
+            if full_stop and address + app_delta in expected_targets:
                 processing_calls.append(address + app_delta)
 
         def read_guard(emulator, _access, address, size, _value, _):
             if 0xd0000000 <= address < 0xe0000000:
-                errors.append(f'Unexpected physical register read {address:#x}/{size}')
-                emulator.emu_stop()
+                if size == 4 and any(source <= address < source + 1024 and address % 4 == 0
+                                     for source in sources):
+                    table_reads.append(address)
+                else:
+                    errors.append(f'Unexpected physical register read {address:#x}/{size}')
+                    emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, value, _):
             if stack - 256 <= address and address + size <= stack:
+                return
+            if size == 4 and any(destination <= address < destination + 1024 and address % 4 == 0
+                                 for destination in destinations):
+                table_writes.append((address, value))
                 return
             if size != 4 or address not in allowed:
                 errors.append(f'Unexpected store {address:#x}/{size}')
@@ -187,7 +221,8 @@ def probe(data, *, full_stop=False):
             uc.reg_write(UC_ARM_REG_LR, stop | 1)
             try:
                 uc.emu_start(entry | int(thumb), base + len(data),
-                             count=2048 if full_stop else 512, timeout=500_000)
+                             count=16384 if active_processing else (2048 if full_stop else 512),
+                             timeout=500_000)
             except UcError as exc:
                 raise RuntimeError(f'{name}: {exc} at {uc.reg_read(UC_ARM_REG_PC):#x}; '
                                    f'LR={uc.reg_read(UC_ARM_REG_LR):#x}') from exc
@@ -249,8 +284,18 @@ def probe(data, *, full_stop=False):
             raise RuntimeError(f'{name}: unexpected stop state/writes {writes}')
         if calls != (driver_targets if ready else [0xfe750e8a]):
             raise RuntimeError('Unexpected stop call sequence')
-        if processing_calls != (list(PROCESSING_TARGETS) if full_stop and ready else []):
+        if processing_calls != (expected_targets if full_stop and ready else []):
             raise RuntimeError('Wrong connected processing-stop call order')
+        if table_reads != [source + offset for source in sources for offset in range(0, 1024, 4)]:
+            raise RuntimeError('Wrong physical table-read order or count')
+        expected_table_writes = [(destination + offset, struct.unpack_from('<I', payload, offset)[0])
+                                 for destination, payload in zip(destinations, table_payloads)
+                                 for offset in range(0, 1024, 4)]
+        if table_writes != expected_table_writes:
+            raise RuntimeError('Wrong table-save destination, value or order')
+        for destination, payload in zip(destinations, table_payloads):
+            if bytes(uc.mem_read(destination, 4096)) != payload + b'\xcc' * 3072:
+                raise RuntimeError('Native table save changed bytes beyond its exact 1 KiB output')
         if wait_returns != ([(0, stack - 16, 0)] if ready else []):
             raise RuntimeError('Wrong native event-wait return or driver frame')
         cases.append({'case': name, 'supplied_event_flags': hex(flags),
@@ -271,6 +316,30 @@ def probe(data, *, full_stop=False):
                              'processing_calls': [hex(address) for address in processing_calls],
                              'processing_physical_store_count': len(processing_stores) if ready else 0,
                              'raw_stop_trigger_written': ready and raw_initialized})
+        if active_processing:
+            cases[-1].update({'processing_branch40': branch40, 'processing_table_save': save_tables,
+                             'physical_table_read_count': len(table_reads),
+                             'saved_tables': [{'physical_source': hex(source), 'destination': hex(destination),
+                                               'bytes': 1024, 'sha256': hashlib.sha256(payload).hexdigest(),
+                                               'trailing_3072_bytes_preserved': True}
+                                              for source, destination, payload in zip(sources, destinations, table_payloads)]})
+    if active_processing:
+        return {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
+                'native_calls_stubbed': False, 'physical_reads_limited_to_four_fixed_tables': True,
+                'full_stop_driver_executed': True, 'camera_binding_enabled': False,
+                'frame_lease_validated': False,
+                'limits': 'Complete non-alternate StopDriver with processing branch40 and/or '
+                          'table-save branch44 enabled, driver +36 zero and other peer modules '
+                          'inactive. Supplied no-waiter event state, zero processing guards, '
+                          'register shadows and passive processing-table RAM. The original '
+                          'loops read exactly 256 words from each of four tables into supplied '
+                          '1 KiB destinations; distinct shadows cannot satisfy the copy checks. '
+                          'No physical reads outside these four tables are allowed. Commands '
+                          'and shadows are checked in exact order. One case first invokes '
+                          'actual RAW start, then revokes channel access for the entire stop. '
+                          'Every case reaches the native driver return with RAW state preserved. '
+                          'No physical peripheral response, sensor pixels, DMA drain, '
+                          'completed-frame/cache ownership, alternate stop or camera access.'}
     if full_stop:
         return {'main_code_sha256': MAIN_SHA256, 'passed': True, 'cases': cases,
                 'native_calls_stubbed': False, 'physical_register_reads': False,
@@ -313,8 +382,11 @@ def main():
     parser.add_argument('main_record', type=Path)
     parser.add_argument('--full-stop', action='store_true',
                         help='Execute the complete inactive-peer, non-alternate stop path')
+    parser.add_argument('--active-processing', action='store_true',
+                        help='Also execute processing branches and native table saves; requires --full-stop')
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes(), full_stop=args.full_stop), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), full_stop=args.full_stop,
+                           active_processing=args.active_processing), indent=2))
 
 
 if __name__ == '__main__':

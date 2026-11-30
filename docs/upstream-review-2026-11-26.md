@@ -30,4 +30,6 @@ A November 29 refresh again found upstream `dev` at `142472e95054d73640f50789ac0
 
 ## Decision
 
+A November 30 read-only `git ls-remote` refresh again found the same two upstream heads and four Tragic Lantern heads. [Exact head evidence](evidence/upstream-heads-2026-11-30.json) records the six refs and object identities. This is a head comparison with the previously inspected revisions, not a new forum, file-content or all-forks audit. The pinned source was not switched.
+
 Continue the target-specific capture/completion investigation, retain 7D2's full-width 14-bit/synchronous-copy approach as the first integration reference, and account for the newer copy API when writing the eventual adapter. No checked upstream change eliminates the 750D source/completion/cache gaps. The current baseline and disabled camera bindings remain unchanged.

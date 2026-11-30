@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Reviewed source ranges and literal-derived expectations for processing stop.
 
-Only the branch with extra processing disabled and zero guard words is covered.
+Extra-processing branches are optional; guard words remain supplied as zero.
 Register values are commands, not a model of physical peripheral responses.
 """
 import struct
@@ -34,8 +34,33 @@ SOURCE_RANGES = (
     (0xfe8ddc20, 0xfe8ddc32), (0xfe91ed66, 0xfe91ed9c),
     (0xfe937500, 0xfe937512))
 
+ACTIVE_RANGES = (
+    (0xfe894358, 0xfe894380), (0xfe894384, 0xfe894394),
+    (0xfe894398, 0xfe8943ba), (0xfe8943be, 0xfe8943e0),
+    (0xfe8943e4, 0xfe894410), (0xfe894534, 0xfe894540),
+    (0xfe894780, 0xfe89479a), (0xfe89479e, 0xfe8947b4),
+    (0xfe8947b8, 0xfe8947ba), (0xfe8947be, 0xfe8947e0),
+    (0xfe8947e4, 0xfe894804), (0xfe894808, 0xfe894846),
+    (0xfe894a82, 0xfe894b0e), (0xfe894d74, 0xfe894d9c),
+    (0xfe897d4e, 0xfe897d66), (0xfe897db2, 0xfe897dcc),
+    (0xfe898392, 0xfe89839c), (0xfe8988f8, 0xfe898910),
+    (0xfe8996b6, 0xfe8996d0), (0xfe8b6144, 0xfe8b6154),
+    (0xfe8b615a, 0xfe8b61a2))
 
-def configuration(data):
+
+def targets(branch40=False, save_tables=False):
+    extra = [0xfe8996b6, 0xfe898392, 0xfe8988f8, 0xfe897d4e] if branch40 else []
+    if save_tables:
+        extra += [0xfe894780] * 4 + [0xfe894ad4] * 4 + [0xfe894534, 0xfe897db2]
+    return list(TARGETS[:12]) + extra + list(TARGETS[12:])
+
+
+def table_sources(data):
+    return [struct.unpack_from('<I', data, address - 0xfe0a0000)[0]
+            for address in (0xfe894ba8, 0xfe894bb0, 0xfe894bb8, 0xfe894bbc)]
+
+
+def configuration(data, branch40=False, save_tables=False):
     def word(address):
         return struct.unpack_from('<I', data, address - 0xfe0a0000)[0]
     high = 0x80000000
@@ -64,7 +89,29 @@ def configuration(data):
     a = word(0xfe8956fc)
     stores += [(a, 1), (a + 4, 0), (word(0xfe89b1ac) - 132, 0)]
     a = word(0xfe89a99c)
-    stores += [(a - 88, 1), (a - 84, 0), (word(0xfe89b1ac) - 136, 0)]
+    stores += [(a - 88, 1), (a - 84, 0)]
+    if branch40:
+        a = word(0xfe899794)
+        stores += [(a - 132, 1), (a - 68, 1), (word(0xfe8984ac) - 4, 1)]
+        for literal in (0xfe898ccc, 0xfe89809c):
+            a = word(literal)
+            stores += [(a, 1), (a + 4, 0)]
+    if save_tables:
+        shared, selector = word(0xfe89474c), 0
+        for index, block in enumerate((shared - 36, word(0xfe894754) - 24,
+                                       word(0xfe894758) - 24, word(0xfe894750) - 24)):
+            selector |= 1 << (index * 8)
+            stores += [(block + 24, 1), (shared, selector),
+                       (block + 16, 1), (block + 16, 0)]
+        a = word(0xfe894ba4)
+        stores += [(a - 236, high), (a - 244, 0)]
+        for literal in (0xfe894bc8, 0xfe894bc4, 0xfe894bc0):
+            a = word(literal)
+            stores += [(a, high), (a - 8, 0)]
+        stores += [(shared + 64, high)]
+        a = word(0xfe8980a0)
+        stores += [(a + 96, 1), (a + 100, 0)]
+    stores.append((word(0xfe89b1ac) - 136, 0))
     for literal, offset in ((0xfe89b5f4, 0), (0xfe89b5f4, 32),
                             (0xfe89ba04, 144), (0xfe89ba04, 176),
                             (0xfe89ba04, 80), (0xfe89be08, 32)):

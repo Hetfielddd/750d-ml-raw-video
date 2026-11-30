@@ -2,7 +2,7 @@
 
 Five PC scenarios execute the native non-alternate RAW-component stop function and compare its behavior with actual RAW start and pending-address publication. The stop returns zero while leaving the complete tested 48-byte module state unchanged, including its pending address. It does not consult channel or packing registers. A subsequent start can consume that same pending address without any new configuration submission.
 
-This is a software lifecycle result, not proof that hardware has stopped, a buffer is complete or pixels can be copied safely. Separate connected experiments below execute the enclosing driver's wait, then the complete non-alternate driver stop with inactive peer components and extra processing disabled.
+This is a software lifecycle result, not proof that hardware has stopped, a buffer is complete or pixels can be copied safely. Separate connected experiments below execute the enclosing driver's wait, then the complete non-alternate driver stop with extra processing disabled or enabled. Other peer modules remain inactive.
 
 ## Actual StopDriver component route
 
@@ -48,9 +48,39 @@ The after-start case first invokes actual RAW start through ARM import `0xFE74F1
 
 The driver timer-enable word remains one after the native return, and its supplied event bits remain unconsumed. This reports software state, not actual timer delivery. Likewise, unchanged passive channel words do not describe the real peripheral's response to stop commands. These results show that the **tested software return does not depend on reading physical channel completion status**. They cannot establish whether those commands stop immediately, drain a transfer, abort a partial image or require a later synchronization step on hardware.
 
-Coverage remains bounded: driver +36 is zero, the non-alternate branch is selected, peer modules are inactive, extra processing is disabled, guard words are zero, and no-waiter kernel state and register shadows are supplied. Active processing teardown, peer-module shutdown, scheduling, transport, sensor pixels, DMA completion, cache coherence and safe frame ownership are not validated. Camera capture bindings stay disabled. The working donor's buffer ordering still needs an equivalent qualified 750D frame/address contract.
+Coverage of this replay remains bounded: driver +36 is zero, the non-alternate branch is selected, peer modules are inactive, extra processing is disabled, guard words are zero, and no-waiter kernel state and register shadows are supplied. Enabled processing is covered separately below. Active peer-module shutdown, scheduling, transport, sensor pixels, DMA completion, cache coherence and safe frame ownership are not validated. Camera capture bindings stay disabled. The working donor's buffer ordering still needs an equivalent qualified 750D frame/address contract.
 
 [Full-stop evidence](evidence/750d-driver-stop.json) is separate from the unchanged original three-case gate report. It uses a 2,048-instruction/0.5-second bound per entry and identity-gated original code/table copies. Executable code is read-only, fixtures are non-executable, and every executed instruction is checked against the reviewed ranges. The verifier replays both reports and rejects wrong-size/wrong-hash records in full-stop mode.
+
+## Enabled processing branches and table saves
+
+Four additional connected cases execute the complete non-alternate StopDriver with processing state `0x01AD7BA8` +40 and/or +44 set to one. The first flag selects four additional native stop helpers. The second selects four register-table saves, four processing stop helpers and two further calls. The original flag tests and calls all execute; the host does not replace their return values.
+
+| Case | +40 / +44 | Processing command writes | Physical table reads | Driver return / RAW pending |
+| --- | --- | --- | --- | --- |
+| First branch only | 1 / 0 | 55 | 0 | Zero / A |
+| Table-save branch only | 0 / 1 | 75 | 1,024 words | Zero / A |
+| Both branches | 1 / 1 | 82 | 1,024 words | Zero / A |
+| Both, after actual RAW start | 1 / 1 | 82 | 1,024 words | Zero / zero |
+
+Unlike the disabled-processing replay, the table-save branch **does read physical register locations**. Native helper `0xFE894780`, called for selectors 1 through 4 with its third argument one, selects a fixed 256-iteration loop. It copies four bytes per iteration from these ranges to the four supplied pointers in processing state +64/+68/+72/+76:
+
+| Physical source | Exact byte count |
+| --- | --- |
+| `0xD0048400` | 1,024 |
+| `0xD0049400` | 1,024 |
+| `0xD004A400` | 1,024 |
+| `0xD004B400` | 1,024 |
+
+These are fixed processing register-table reads, not a channel-completion polling loop. In the reviewed loops, only the incremented index controls iteration; a loaded word is copied to the destination without a readiness test. The separate helper `0xFE894358` configures the table access using native shadow-based read/modify/write operations, and the respective native access-disabling helper runs after each copy. The subsequent processing-stop commands then execute before the driver reaches RAW stop and its own final return.
+
+For the PC fixture, each table contains a distinct 256-word pattern. Its corresponding native shadow contains different bytes. The original code must read each physical table word in order and write its matching destination word in order; every other physical read is rejected. The exact 1 KiB result must match its pattern, and the trailing 3 KiB of each destination page must retain its sentinel. Neither read hooks nor write hooks inject values or emulate successful returns. The output digests and table source/destination pairs are recorded in [active-stop evidence](evidence/750d-driver-stop-active.json).
+
+All command and native shadow writes must match literal-derived expectations, including the evolving shared table-selector word. All direct processing calls must match their native order. The last case first executes actual RAW start, then revokes channel/shadow access for the whole driver stop, as in the earlier replay. All four cases preserve the complete tested RAW state and return zero with the original stack and IRQ mask restored. No RAW image memory is mapped.
+
+This removes disabled extra processing as a restriction of the tested software route. It does not validate a live mode or the hardware response to these commands. Driver +36 stays zero, other peer modules remain inactive, processing guards and register shadows are supplied, and the register-table contents and destination pointers are artificial. Hardware scheduling, transfer drain/abort semantics, completed-frame identity, cache coherence and safe copy timing remain unresolved. In particular, neither reading these tables nor returning from the tested driver establishes that a whole RAW image exists.
+
+The enabled replay has a 16,384-instruction/0.5-second bound per entry to cover the finite table loops, with the same code/write guards and read-only executable mappings. It is a separate mode; the original gate and disabled-processing reports remain unchanged. The verifier replays it, rejects unidentified main records and rejects `--active-processing` without `--full-stop`.
 
 ## Five native scenarios
 
@@ -74,7 +104,7 @@ At pinned ML revision `142472e95054d73640f50789ac0fd66325499d82`, 7D2's ordinary
 
 The separate 750D channel-2 CCD completion route remains associated with [ShootCapture/SCSState](750d-scs-event.md#shootcapture-ownership); it does not supply continuous EVF buffer identity merely because its register bank resembles the 7D2 bank. Likewise neither a zero stop return nor a surviving destination register substitutes for the donor's buffer-ownership ordering.
 
-For a first-frame adapter, pending configuration, executed start, complete sensor data and safe read ownership remain distinct facts. Neither the tested RAW-component stop nor the complete inactive-peer driver return establishes the latter two. The next work remains the active processing/frame/address/cache contract and the physical meaning of stop/abort commands. Camera bindings stay disabled.
+For a first-frame adapter, pending configuration, executed start, complete sensor data and safe read ownership remain distinct facts. Neither the tested RAW-component stop nor the complete driver return with the tested processing branches establishes the latter two. The next work remains live frame/address/cache ownership and the physical meaning of stop/abort commands. Camera bindings stay disabled.
 
 ## Reproduction and limits
 
@@ -82,7 +112,8 @@ For a first-frame adapter, pending configuration, executed start, complete senso
 python scripts/probe_750d_raw_command_order.py /private/750d-analysis/record-06.bin --check-raw-stop
 python scripts/probe_750d_driver_stop_gate.py /private/750d-analysis/record-06.bin
 python scripts/probe_750d_driver_stop_gate.py /private/750d-analysis/record-06.bin --full-stop
+python scripts/probe_750d_driver_stop_gate.py /private/750d-analysis/record-06.bin --full-stop --active-processing
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
 ```
 
-[Component-stop evidence](evidence/750d-raw-stop.json) is separate from the unchanged original command-order report. The verifier replays it and checks rejection of wrong-size and wrong-hash main records. Unicorn 2.1.4 Cortex-A9 executes compatible scalar instructions, not a camera system. Scoped firmware/table/kernel mappings are experimental copies; globals, initialized non-alternate channel-1 state, shadow pointer and register RAM are supplied. Component-only stages have a 256-instruction/0.5-second bound, with code/write guards; the gate and full-driver reports use the separate bounds described above. No native call is replaced by a successful stub. Alternate RAW stop, active processing/peer teardown, transport, sensor DMA, pixels, peripheral semantics, cache coherence and frame leases are not validated. No camera or SD access occurs; firmware bytes remain private.
+[Component-stop evidence](evidence/750d-raw-stop.json) is separate from the unchanged original command-order report. The verifier replays it and checks rejection of wrong-size and wrong-hash main records. Unicorn 2.1.4 Cortex-A9 executes compatible scalar instructions, not a camera system. Scoped firmware/table/kernel mappings are experimental copies; globals, initialized non-alternate channel-1 state, shadow pointer and register RAM are supplied. Component-only stages have a 256-instruction/0.5-second bound, with code/write guards; the gate and full-driver reports use the separate bounds described above. No native call is replaced by a successful stub. Alternate RAW stop, active peer-module shutdown, live configuration, transport, sensor DMA, pixels, peripheral semantics, cache coherence and frame leases are not validated. No camera or SD access occurs; firmware bytes remain private.

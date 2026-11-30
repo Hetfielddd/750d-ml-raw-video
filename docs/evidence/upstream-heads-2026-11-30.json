@@ -1,0 +1,25 @@
+{
+  "review_date": "2026-11-30",
+  "scope": "Read-only git ls-remote of six previously reviewed branch heads. No new file, forum or all-forks audit.",
+  "repositories": [
+    {
+      "repository": "https://github.com/reticulatedpines/magiclantern_simplified.git",
+      "heads": [
+        {"ref": "refs/heads/dev", "sha": "142472e95054d73640f50789ac0fd66325499d82"},
+        {"ref": "refs/heads/edmac_cleanup", "sha": "562c699589a98989e66ff2d0634748cf0f14bc44"}
+      ]
+    },
+    {
+      "repository": "https://github.com/paweltokarz/tragiclantern.git",
+      "heads": [
+        {"ref": "refs/heads/lua-750d-on-ptp", "sha": "aa224f0bc8e177a456c119eba00263488ee51f5a"},
+        {"ref": "refs/heads/main", "sha": "aa224f0bc8e177a456c119eba00263488ee51f5a"},
+        {"ref": "refs/heads/upstream/750d-include-lua-module", "sha": "874c7d49c0ad58404af740d0b2912b3f3e67e3e9"},
+        {"ref": "refs/heads/upstream/750d-show-lua-module", "sha": "2dd751b74bec6214d7b8cb0ecc265331b58dd9f5"}
+      ]
+    }
+  ],
+  "all_six_match_previous_review": true,
+  "working_baseline_switched": false,
+  "camera_accessed": false
+}
