@@ -1,0 +1,98 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "cases": [
+    {
+      "case": "missing_raw_bit",
+      "supplied_event_flags": "0x6f",
+      "native_timer_called": false,
+      "flags_at_driver_entry": "0x6f",
+      "wait_passed": false,
+      "stopped_before": "0xfe74bddc",
+      "wait_native_return_value": null,
+      "native_calls_reached": [
+        "0xfe750e8a"
+      ],
+      "stores": [
+        [
+          "0x1ac1858",
+          "0x1"
+        ]
+      ],
+      "event_flags_preserved": true,
+      "raw_state_preserved": true,
+      "pending_address_after": "0x5c62c000",
+      "driver_timer_enabled_after": true
+    },
+    {
+      "case": "all_low_bits",
+      "supplied_event_flags": "0x7f",
+      "native_timer_called": false,
+      "flags_at_driver_entry": "0x7f",
+      "wait_passed": true,
+      "stopped_before": "0xfe74f3e4",
+      "wait_native_return_value": 0,
+      "native_calls_reached": [
+        "0xfe750e8a",
+        "0xfe74f1e8",
+        "0xfe751c04"
+      ],
+      "stores": [
+        [
+          "0x1ac1858",
+          "0x1"
+        ],
+        [
+          "0x237450",
+          "0x80000000"
+        ],
+        [
+          "0xd0037450",
+          "0x80000000"
+        ]
+      ],
+      "event_flags_preserved": true,
+      "raw_state_preserved": true,
+      "pending_address_after": "0x5c62c000",
+      "driver_timer_enabled_after": true
+    },
+    {
+      "case": "timer_only",
+      "supplied_event_flags": "0x0",
+      "native_timer_called": true,
+      "flags_at_driver_entry": "0x8000007f",
+      "wait_passed": true,
+      "stopped_before": "0xfe74f3e4",
+      "wait_native_return_value": 0,
+      "native_calls_reached": [
+        "0xfe750e8a",
+        "0xfe74f1e8",
+        "0xfe751c04"
+      ],
+      "stores": [
+        [
+          "0x1ac1858",
+          "0x1"
+        ],
+        [
+          "0x237450",
+          "0x80000000"
+        ],
+        [
+          "0xd0037450",
+          "0x80000000"
+        ]
+      ],
+      "event_flags_preserved": true,
+      "raw_state_preserved": true,
+      "pending_address_after": "0x5c62c000",
+      "driver_timer_enabled_after": true
+    }
+  ],
+  "native_calls_stubbed": false,
+  "physical_register_reads": false,
+  "full_stop_driver_executed": false,
+  "camera_binding_enabled": false,
+  "frame_lease_validated": false,
+  "limits": "Supplied non-alternate driver, initialized RAW state with an unmapped pending-address marker, inactive preparatory/processing components, no-waiter kernel event object and native shadow pointer. Missing-bit case stops before blocking. Ready cases execute StopDriver entry, IRQ helpers, full native event wait and two following calls, then stop before processing teardown import FE74F3E4. Timer-only case separately invokes the original enabled callback before driver entry; IRQ registration, scheduling and callback timing are not simulated. RAW channel/trigger and their shadow pages are inaccessible. The processing-stop trigger is passive RAM. No sensor pixels, DMA drain, full teardown, cache coherence or frame ownership proof."
+}

@@ -2,7 +2,7 @@
 
 Five PC scenarios execute the native non-alternate RAW-component stop function and compare its behavior with actual RAW start and pending-address publication. The stop returns zero while leaving the complete tested 48-byte module state unchanged, including its pending address. It does not consult channel or packing registers. A subsequent start can consume that same pending address without any new configuration submission.
 
-This is a software lifecycle result, not proof that hardware has stopped, a buffer is complete or pixels can be copied safely. The full driver stop is outside this experiment.
+This is a software lifecycle result, not proof that hardware has stopped, a buffer is complete or pixels can be copied safely. A separate connected experiment below now executes the enclosing driver's wait and first two following calls. The complete driver stop remains unexecuted.
 
 ## Actual StopDriver component route
 
@@ -10,7 +10,25 @@ Static review of driver `StopDriver` at source `0xFE750E8A` finds the non-altern
 
 The native component reads initialized state at `0x01AC2220` and branch selector at state+24. With initialized state zero, it returns zero without touching the trigger. With initialized state one and selector zero, it calls the actual register writer through `0xFE86F890`, writes `0x80000000` to trigger location `0xD0008090` and its native shadow, then returns zero. The alternative branch calls another helper and is not executed here. The physical meaning and timing of the trigger write remain unverified.
 
-The enclosing driver includes an event wait **before** this component call. Consequently these findings must not be generalized to say that the entire StopDriver never waits. They show that this particular component's return is not an independent channel-status or buffer-drain acknowledgment. Earlier [event-gate work](750d-start-gate.md) also leaves hardware frame completion unqualified.
+The enclosing driver includes an event wait **before** this component call. Consequently these findings must not be generalized to say that the entire StopDriver never waits. They show that this particular component's return is not an independent channel-status or buffer-drain acknowledgment.
+
+## Native enclosing-driver wait
+
+Three additional cases start at actual `StopDriver` entry `0xFE750E8A`. They execute the native IRQ save/restore, publication of driver timer-enable word +40, event-object lookup and original kernel ALL-bit wait. The native stop requests `0x7F`; the start path requests `0x8000007F`.
+
+| Event source | Flags at stop entry | Result |
+| --- | --- | --- |
+| Supplied flags missing software RAW bit `0x10` | `0x6F` | Stops at `0xFE74BDDC` before blocking; wait has not returned. |
+| Supplied seven low bits | `0x7F` | Wait returns zero through its actual return path; the high bit is unnecessary. |
+| Original enabled timer callback, starting from zero event flags | `0x8000007F` | Wait returns zero without any RAW IRQ invocation or RAW channel access. |
+
+The timer case invokes the original callback separately before entering StopDriver, with the enabled timer word supplied. It does not model a hardware interrupt occurring during the wait or prove that this ordering occurs on the camera. It establishes that these native software conditions admit timer-origin flags. An IRQ occurrence, a stored event bit and a finished image are different facts.
+
+Both ready cases retain the native driver's stack frame and execute every instruction through the following two calls: preparation import `0xFE74F1E8` and helper `0xFE751C04`. With the supplied inactive peer components, the first returns through its native inactive branch; the second writes `0x80000000` to processing trigger `0xD0037450` and its native shadow. The experiment then stops **before** processing teardown import `0xFE74F3E4`, without replacing its result or skipping ahead to RAW stop. At this boundary, the actual wait return was zero, the incoming IRQ mask is restored, flags are unconsumed and the complete 48-byte RAW state, including pending A, is unchanged. RAW channel/trigger pages and their shadow pages are inaccessible throughout; every physical register read is rejected.
+
+This closes the earlier uncertainty about whether the actual stop wait could be satisfied by timer-only flags: in the supplied native software state it can. It does **not** establish that the remaining processing teardown and RAW stop return without a hardware drain. Static review resolves the next import to application source `0xFE8B60FE`; it calls multiple processing/peripheral helpers before returning. That connected teardown, optional driver +36 branch, active peer components and alternate stop branch remain outside this replay. A stop-based buffer contract still requires qualifying the remaining teardown and actual transfer/cache state.
+
+The [derived stop-gate evidence](evidence/750d-driver-stop-gate.json) is replayed automatically by the native-evidence verifier. It uses a 512-instruction/0.5-second bound for each entry, read-only executable firmware mappings, non-executable fixture data and exact code/write guards. No sensor or pixel buffer is mapped, and no native success return is supplied.
 
 ## Five native scenarios
 
@@ -40,6 +58,7 @@ For a first-frame adapter, pending configuration, executed start, complete senso
 
 ```sh
 python scripts/probe_750d_raw_command_order.py /private/750d-analysis/record-06.bin --check-raw-stop
+python scripts/probe_750d_driver_stop_gate.py /private/750d-analysis/record-06.bin
 python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.bin
 ```
 

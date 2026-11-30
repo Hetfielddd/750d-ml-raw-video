@@ -1,6 +1,6 @@
 # Research status
 
-Last updated: November 29, 2026.
+Last updated: November 30, 2026.
 
 Target: Canon EOS 750D / Rebel T6i, Canon firmware 1.1.0.
 Scope: PC-only research. The owner's camera and SD card have not been used.
@@ -9,7 +9,7 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
-- Five native RAW-component stop scenarios now distinguish trigger programming from completed-frame ownership: stop preserves pending state, and a later start can still consume it. Full driver stop and physical drain remain unverified. [RAW stop lifecycle](750d-raw-stop.md).
+- Five native RAW-component stop scenarios now distinguish trigger programming from completed-frame ownership: stop preserves pending state, and a later start can still consume it. The enclosing native stop wait now also passes with timer-only flags in a connected replay through its next two calls; processing teardown and physical drain remain unverified. [RAW stop lifecycle](750d-raw-stop.md#native-enclosing-driver-wait).
 - Executed original HIST property initialization for `0x30038`, `0x3002C`, `0x30002` and `0x30039` with the actual property service and identified read-only record. Three cases then use the native profile and bank publications in the RAW field producer/publisher. The direct branch forwards update defaults; live context selection and sensor interpretation remain open. [Original profile binding](750d-raw-geometry-source.md#original-hist-profile-property).
 - The alternative HIST geometry branch now derives mode keys from original `0x30039`, selects an index through `0x3002C`, and copies the geometry entry from `0x30038` with native ARM code. Four internal-state cases reach the publisher unchanged. Live mode mapping, sensor pixels and buffer ownership remain unverified. [Alternative geometry](750d-raw-geometry-source.md#alternative-geometry-from-three-original-properties).
 - Native source-row publication and a complete history commit now feed the original-property geometry chain. Four cases include history-ring wrap; the host no longer populates the selected history context. The upstream parameter rows and initial manager state are supplied, and software keys do not establish sensor-frame completion. [History publication](750d-raw-geometry-source.md#native-history-publication-before-geometry).

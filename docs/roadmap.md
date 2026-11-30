@@ -1,6 +1,6 @@
 # Roadmap to first Canon 750D RAW recording
 
-Reviewed November 29, 2026. Target: 750D firmware 1.1.0. This consolidates the earlier plan and saved project status into eight acceptance milestones. It separates completed PC preparation from camera integration; the milestone count is not a percentage of development time.
+Reviewed November 30, 2026. Target: 750D firmware 1.1.0. This consolidates the earlier plan and saved project status into eight acceptance milestones. It separates completed PC preparation from camera integration; the milestone count is not a percentage of development time.
 
 ## Completed on the PC: 3 milestones
 
@@ -22,7 +22,7 @@ Reviewed November 29, 2026. Target: 750D firmware 1.1.0. This consolidates the e
 
 5. **Completed-frame ownership and safe copying.** Native command order, notification routes, stop-like requests, event flags and several candidate completion chains are characterized. A qualified whole-frame completion event, its exact buffer identity, safe reuse interval and cross-core/cache contract are not yet established. This is the principal research uncertainty before a real source adapter can be trusted.
 
-   Five native RAW-component stop scenarios now show that a zero return preserves pending configuration and does not consult channel/packing state. A later actual start can still consume the preserved address. Full StopDriver and physical drain remain unverified; the component return alone is not a frame lease. [RAW stop lifecycle](750d-raw-stop.md).
+   Five native RAW-component stop scenarios now show that a zero return preserves pending configuration and does not consult channel/packing state. A later actual start can still consume the preserved address. A separate connected StopDriver-entry replay now executes the original wait and its next two calls: timer-only flags satisfy the wait without a RAW IRQ. The replay stops before processing teardown, so full StopDriver and physical drain remain unverified. Neither the component return nor this wait alone is a frame lease. [RAW stop lifecycle](750d-raw-stop.md#native-enclosing-driver-wait).
 
    The full-mask driver timer callback now traces through its actual registration slot and Vtimer IRQ-326 preparation. Its checked handler can satisfy the native start-gate decision without consulting RAW state or channel registers. This rules out using the software gate alone as frame identity/completion evidence; the physical timer relationship remains open. [Vtimer source](750d-timer-irq-source.md).
 
