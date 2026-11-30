@@ -59,9 +59,22 @@ def verify(data, root):
     expected_stop = json.loads((root / 'docs/evidence/750d-raw-stop.json').read_text(encoding='utf-8'))
     if command_order_probe(data, check_raw_stop=True) != expected_stop:
         raise RuntimeError('RAW stop replay differs from saved evidence')
+    from probe_750d_driver_stop_gate import probe as driver_stop_probe
+    for invalid in (b'', changed):
+        try:
+            driver_stop_probe(invalid, full_stop=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('Full driver stop accepted an unidentified main record')
+    expected_driver_stop = json.loads((root / 'docs/evidence/750d-driver-stop.json').read_text(encoding='utf-8'))
+    if driver_stop_probe(data, full_stop=True) != expected_driver_stop:
+        raise RuntimeError('Full driver stop differs from saved evidence')
     return {'passed': True, 'probe_count': len(results), 'probes': results,
             'raw_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
                          'wrong_hash_rejected': True},
+            'driver_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
+                            'wrong_hash_rejected': True},
             'camera_accessed': False, 'sensor_dma_emulated': False}
 
 
