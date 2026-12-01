@@ -11,6 +11,8 @@ Optional writer dispatch selects/publishes the actual method table from a
 supplied selector context, then enters configuration through the native caller.
 The separate history-selector mode binds the native current-history getter's
 record through the EVF object, without forcing the conditional writer route.
+Optional native mode-row initialization replaces the earlier zeroed row fields;
+one word per row is left to later callbacks and initially holds a poison marker.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -27,7 +29,7 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
           movie_property=False, select_movie_row=False, writer_geometry=False,
-          writer_dispatch=False, selector_history=False):
+          writer_dispatch=False, selector_history=False, initialize_mode_rows=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -47,6 +49,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Writer dispatch requires the connected writer-geometry replay')
     if selector_history and (not select_movie_row or writer_geometry):
         raise ValueError('History selector requires native movie row selection without conditional writer geometry')
+    if initialize_mode_rows and not selector_history:
+        raise ValueError('Mode-row initialization requires the connected history-selector replay')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -90,6 +94,13 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 ('movie_resolution_2_rate_2500', 1, 0, 0, (1600, 638, 200, 80)),
                 ('movie_selector_14_direct', 5, 0, 1, fields),
             )
+            if initialize_mode_rows:
+                # Expected outputs from the original type-1 lookup path, not
+                # inputs written into the movie row or geometry producer.
+                definitions = tuple((name, mode, route, bank,
+                                     (1600, 636, 196, 18) if name == 'movie_resolution_1_rate_5000'
+                                     else values)
+                                    for name, mode, route, bank, values in definitions)
     results = []
     for name, mode, requested_route, bank, fields in definitions:
         uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
@@ -167,7 +178,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             next_index = (initial_index + 1) % 7
             source_row = source_owner + 172 + 60 * source_slot
             uc.mem_write(source_owner + 172, b'\xdb' * 480)
-            uc.mem_write(source_row, bytes(60))
+            if not initialize_mode_rows:
+                uc.mem_write(source_row, bytes(60))
             put(source_owner + 652, 0 if select_movie_row else source_slot)
             if not movie_property:
                 put(source_row + 8, mode)
@@ -248,6 +260,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe309eba, 0xfe309f14), (0xfe30a7a2, 0xfe30a7b4),
                        (0xfe309e80, 0xfe309eba), (0xfe3ce0cc, 0xfe3ce0d0),
                        (0xfe1c6a40, 0xfe1c6a5c), (0xfe2489c0, 0xfe248b34))
+        if initialize_mode_rows:
+            ranges += ((0xfe0d3dd8, 0xfe0d3de4), (0xfe0d3de8, 0xfe0d3f60))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
         history_reads = set()
@@ -262,8 +276,14 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         binding_history = False
         history_selector_calls = []
         bound_history_reads = []
+        initializing_mode_rows = False
+        initialized_row_bytes = set()
+        initialized_table_inputs = []
+        selected_row_callback_bytes = set()
 
         def code_guard(emulator, address, size, _):
+            if initialize_mode_rows and address == 0xfe49e0fc:
+                initialized_table_inputs.append(words(emulator.reg_read(UC_ARM_REG_R1), 3))
             if binding_history and address in (
                     0xfe4187e6, 0xfe30a00e, 0xfe309eba, 0xfe309e80,
                     0xfe1c6a40, 0xfe2489e2, 0xfe2489c0):
@@ -300,6 +320,13 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if (initialize_mode_rows and not initializing_mode_rows
+                    and source_row <= address < address + size <= source_row + 60):
+                selected_row_callback_bytes.update(range(address - source_row, address - source_row + size))
+            if initializing_mode_rows and (source_owner + 172 <= address < address + size <= source_owner + 652
+                    or source_owner + 1768 <= address < address + size <= source_owner + 1776):
+                initialized_row_bytes.update(range(address - source_owner, address - source_owner + size))
+                return
             if binding_history and (any(lo <= address < address + size <= hi for lo, hi in (
                     (published, published + 0x130), (0x10b100, 0x10b12c)))
                     or size == 4 and address in (0x27258, 0x2725c, 0x27260, 0x2b324)):
@@ -357,6 +384,27 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                          count=20000 if initializing or publishing_history else 1024, timeout=500_000)
             if errors or reached != [target]:
                 raise RuntimeError(f'{name}: incomplete producer stage {errors}/{reached}')
+
+        if initialize_mode_rows:
+            initializing_mode_rows = True
+            uc.reg_write(UC_ARM_REG_R4, source_owner)
+            uc.reg_write(UC_ARM_REG_SP, stack)
+            run(0xfe0d3dd8, 0xfe0d3de4)
+            # The intervening helper is outside this initializer replay. R4/R5
+            # are retained from the native prefix; no row contents are supplied.
+            run(0xfe0d3de8, 0xfe0d3f60)
+            initializing_mode_rows = False
+            untouched_row_bytes = {172 + 60 * index + byte
+                                   for index in range(8) for byte in range(44, 48)}
+            if initialized_row_bytes != ((set(range(172, 652)) - untouched_row_bytes)
+                                         | set(range(1768, 1776))):
+                raise RuntimeError('Native mode-row initializer write coverage mismatch')
+            if any(words(source_owner + 172 + 60 * index + 44, 1) != [0xdbdbdbdb]
+                   for index in range(8)):
+                raise RuntimeError('Initializer changed an explicitly unwritten row marker')
+            if uc.reg_read(UC_ARM_REG_R4) != source_owner:
+                raise RuntimeError('Native mode-row initializer did not restore the owner base')
+            initialized_row_prefixes = [words(source_owner + 172 + 60 * index, 3) for index in range(8)]
 
         if property_record is not None:
             initializing = True
@@ -519,14 +567,18 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         expected_reads = [168, 170, 172, 174] if admitted else []
         if uses_alternative:
             index = {1: 0, 3: 3, 5: 1, 6: 0}[mode]
+            if initialize_mode_rows:
+                index = {1: 0, 5: 1, 6: 2}[mode]
             profile_class = (2 if resolution == 2 else 3) if movie_property else 0
             expected_reads = [176 + 2 * profile_class, 184 + 2 * profile_class,
                               92 + index * 8, 96 + index * 8]
             offset = 88 + mode * 32
             row = {1: 1, 3: 11, 5: 0, 6: 1}[mode]
+            if initialize_mode_rows:
+                row = {1: 9, 5: 3, 6: 7}[mode]
             if (selection_reads != [[offset, 2], [offset + 2, 2]]
                     or lut_reads != [[1796 + row * 2, 2]]):
-                raise RuntimeError('Wrong original selection-table read provenance')
+                raise RuntimeError(f'{name}: wrong original selection-table read provenance: {selection_reads}/{lut_reads}')
         elif movie_property:
             offset = 88 + mode * 32
             if selection_reads != [[offset, 2], [offset + 2, 2]] or lut_reads:
@@ -630,10 +682,14 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     run(continuation, 0xfe30a7b4)
                 else:
                     run(continuation, 0xfe3ce0fc)
-            expected_row = {'movie_resolution_0_rate_2500': 5,
-                            'movie_resolution_1_rate_5000': None,
-                            'movie_resolution_2_rate_2500': 0,
-                            'movie_selector_14_direct': 5}[name]
+            expected_row = ({'movie_resolution_0_rate_2500': 5,
+                             'movie_resolution_1_rate_5000': 6,
+                             'movie_resolution_2_rate_2500': 7,
+                             'movie_selector_14_direct': 3} if initialize_mode_rows else
+                            {'movie_resolution_0_rate_2500': 5,
+                             'movie_resolution_1_rate_5000': None,
+                             'movie_resolution_2_rate_2500': 0,
+                             'movie_selector_14_direct': 5})[name]
             if words(published, 15) != words(context + 4, 15):
                 raise RuntimeError('Native selector publication changed committed record fields')
             covered = {byte for offset, size in bound_history_reads
@@ -665,6 +721,25 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 'committed_record_byte_ranges_read': [[4, 76], [1092, 1096], [1100, 1104]],
                 'source_record_key_read': False,
                 'earlier_geometry_publication_preserved': True}
+            if initialize_mode_rows:
+                selected_initialized_bytes = {byte - (172 + 60 * source_slot)
+                                              for byte in initialized_row_bytes
+                                              if 172 + 60 * source_slot <= byte < 172 + 60 * source_slot + 60}
+                if (selected_initialized_bytes | selected_row_callback_bytes != set(range(60))
+                        or words(context + 48, 1) != [1 if rate == 5000 or first == 14 else 3]):
+                    raise RuntimeError('Native callbacks did not complete the selected row initialization')
+                if initialized_table_inputs != ([[1, 0, 0]]
+                                                if uses_alternative else []):
+                    raise RuntimeError(f'{name}: wrong initialized HIST table inputs: {initialized_table_inputs}')
+                results[-1]['native_mode_row_initialization'] = {
+                    'initial_row_prefixes': initialized_row_prefixes,
+                    'mode_row_bytes_written_by_native_code': 448,
+                    'unwritten_word_offset_per_row': 44,
+                    'unwritten_word_fixture': '0xdbdbdbdb',
+                    'selected_row_bytes_written_by_native_initializer_or_callbacks': 60,
+                    'selected_row_word_44_after_callbacks': words(context + 48, 1)[0],
+                    'native_hist_table_selector_input_prefixes': initialized_table_inputs,
+                    'selected_row_first_word_after_movie_properties': words(context + 4, 1)[0]}
         if writer_geometry:
             # Conditional mode-3 method body; actual live method selection is
             # outside this replay. No geometry fields are rewritten by the host.
@@ -868,6 +943,14 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'unmodified_upstream_row_fields_zero_supplied': True,
                        'live_writer_method_selection_validated': False,
                        'selected_mode_methods_executed': False})
+    if initialize_mode_rows:
+        report.update({'native_mode_row_initialization_executed': True,
+                       'native_mode_row_initialization_slices': [['0xfe0d3dd8', '0xfe0d3de4'],
+                                                               ['0xfe0d3de8', '0xfe0d3f60']],
+                       'intervening_helper_not_executed': '0xfe0feaa4',
+                       'written_mode_row_fields_supplied_by_host': False,
+                       'unmodified_upstream_row_fields_zero_supplied': False,
+                       'entire_owner_constructor_executed': False})
     return report
 
 
@@ -882,6 +965,7 @@ def main():
     parser.add_argument('--writer-geometry', action='store_true')
     parser.add_argument('--writer-dispatch', action='store_true')
     parser.add_argument('--selector-history', action='store_true')
+    parser.add_argument('--initialize-mode-rows', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -891,7 +975,8 @@ def main():
                            select_movie_row=args.select_movie_row,
                            writer_geometry=args.writer_geometry,
                            writer_dispatch=args.writer_dispatch,
-                           selector_history=args.selector_history), indent=2))
+                           selector_history=args.selector_history,
+                           initialize_mode_rows=args.initialize_mode_rows), indent=2))
 
 
 if __name__ == '__main__':

@@ -2,6 +2,8 @@
 
 The [writer-dispatch replay](750d-raw-geometry.md#native-selection-table-dispatch-and-configuration-prefix) selects table row 3 with supplied context words `1, 0, 5`. This experiment traces where that selector context is populated. It establishes a native field contract and rejects an unsupported shortcut between HIST mode numbers and writer method rows. All input records here remain synthetic; no live record identity or camera mode is established.
 
+The later [mode-row initialization replay](#native-initialization-of-the-upstream-mode-rows) replaces 448 bytes of previously supplied row contents with original constructor instructions. It changes the connected selection results, while retaining explicit limits on uninitialized fields and live execution.
+
 ## Native caller and publication
 
 Caller slice `0xFE30A7A2..0xFE30A7B4` loads two pointers from object offsets 32 and 36. It calls `0xFE309E80`, then supplies global context `0x6B31C` to the actual selector/publication caller `0xFE1C6A40`. The input object's offset 36 points to a parameter record. For the tested zero pointer at object +32, the publisher sets its final flag to zero through its original branch.
@@ -72,6 +74,49 @@ python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-0
 ```
 
 [Derived binding evidence](evidence/750d-selector-history.json) is replayed by the aggregate verifier, including rejection of missing prerequisites, incompatible conditional-writer mode and unidentified records. Earlier geometry, writer-dispatch and standalone selector-source reports remain unchanged. The same three reviewed selector logger cuts apply; the invalid case stops before diagnostic execution. No physical registers, pixel DMA, cache operations or camera source bindings are enabled. Milestones 4 and 5 remain partial.
+
+## Native initialization of the upstream mode rows
+
+The missing first discriminator is assigned in the owner constructor beginning at `0xFE0D3D52`. Static review identifies its 4,900-byte allocation request, property-handle creation through `0xFE3C24A4`, and the call to the same source-row publication helper at `0xFE0FEAA4`. After that helper, the original code initializes eight consecutive 60-byte rows starting at owner +172.
+
+The optional `--initialize-mode-rows` replay executes native slices `0xFE0D3DD8..0xFE0D3DE4` and `0xFE0D3DE8..0xFE0D3F60` before the existing movie-property sequence. The first slice creates the zero-valued R5 and clears two owner state words. The intervening helper `0xFE0FEAA4` is explicitly omitted; its result is not fabricated. The retained native R4/R5 feed the second slice, which fills the row fields and restores the owner base in R4. Allocation, earlier handle/task creation, the omitted helper and the rest of the constructor do not execute.
+
+The initialized three-word prefixes, by row index 0 through 7, are:
+
+```text
+0: 0, 2, 1       1: 0, 2, 13
+2: 1, 2, 5       3: 1, 2, 13
+4: 2, 5, 5       5: 0, 2, 1
+6: 0, 2, 2       7: 0, 2, 13
+```
+
+The existing native view callback selects row 2. Its first word is therefore now **1 from Canon's initializer**, rather than a supplied zero. The movie-property callback changes the rate/mode fields while retaining that first word. Native history publication, commit, current-history lookup, EVF binding and context publication then carry the result into the actual selector.
+
+| Supplied movie-property scenario | Native selector words | Native table row | Native geometry width x height | Packing selector / format flag |
+| --- | --- | --- | --- | --- |
+| Resolution 0, rate key 2500 | `1 / 3 / 5` | 5 | 1600 x 1062 | 196 / 29 |
+| Resolution 1, rate key 5000 | `1 / 1 / 6` | 6 | 1600 x 636 | 196 / 18 |
+| Resolution 2, rate key 2500 | `1 / 3 / 1` | 7 | 1600 x 638 | 200 / 80 |
+| Selector 14, direct profile | `1 / 1 / 5` | 3 | 1028 x 636 | 126 / 18 |
+
+All four now publish a table; the previous zero-row resolution-1 fixture reached diagnostics. The original HIST table selector also receives type 1 instead of the supplied zero. The three alternative cases read lookup rows 3, 7 and 9 and profile entries 1, 2 and 0 respectively. In particular, the resolution-1 scenario's geometry changes from 1600 x 638 to 1600 x 636. These changed values are outputs of the initialized native path, not host-written replacements. The direct selector-14 case now reaches row 3 without supplying its three decision words directly.
+
+The original configuration entries for selected rows 5, 6, 7 and 3 are respectively `0xFE28FF11`, `0xFE290D6D`, `0xFE291B0D` and `0xFE28D8DD` (Thumb pointers). **This replay stops before invoking those methods.** Earlier row-3 configuration/arithmetic tests remain useful, but are not substituted for execution of the other selected methods or for live RAW image validation. Packing selectors and format flags are not sensor bit-depth measurements, and these dimensions are not recording-resolution promises.
+
+### Exact remaining initialization limit
+
+Write tracing confirms that the native row slice initializes **448 of 480 array bytes**. It leaves the word at row offset 44 untouched in every row. Each row starts with an explicit `0xDB` byte marker; immediately after the initializer those eight words remain `0xDBDBDBDB`, and the probe checks their preservation. The subsequent native movie callback writes the selected row's remaining word: 3, 1, 3 and 1 in the four scenarios. These are native code values, not the supplied rate keys 2500/5000. Combined write coverage proves that all 60 bytes of selected row 2 were written by the original initializer or callbacks before history publication. Other rows' remaining words, the full owner object and the full constructor are not claimed initialized.
+
+The other state outside the native-written fields remains an explicit fixture, including row selection's initial owner state, registry/history setup, object storage and the auxiliary pointer. Supplied property messages are not observations from the owner's camera. No boot ordering, live activation, sensor pixels, completed frame, cache visibility or safe buffer lifetime is established.
+
+```sh
+python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-06.bin \
+  --property-record /private/750d-analysis/record-03.bin \
+  --alternate-geometry --publish-history --movie-property --select-movie-row \
+  --selector-history --initialize-mode-rows
+```
+
+[Derived initialization evidence](evidence/750d-mode-row-initialization.json) records row prefixes, write coverage, untouched markers, native lookup provenance and final selection. The aggregate verifier replays this mode and its prerequisite/input rejection checks. Earlier zero-row reports are preserved as distinct fixture experiments. Camera bindings remain disabled; milestones 4 and 5 remain partial.
 
 ## Reproduction and limits
 

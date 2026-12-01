@@ -1,6 +1,6 @@
 # Research status
 
-Last updated: November 30, 2026.
+Last updated: December 1, 2026.
 
 Target: Canon EOS 750D / Rebel T6i, Canon firmware 1.1.0.
 Scope: PC-only research. The owner's camera and SD card have not been used.
@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Reviewed the supplied news/comparison text and traced its catalogue link to a separate unvalidated RAW candidate at `zahid-bio/magiclantern-750d-raw-experimental`. Recorder integration, diagnostics and software packing are useful references; address normalization, cache assumptions and frame ownership remain unresolved. Tragic Lantern's four checked heads are unchanged. [External source review](external-review-2026-12-01.md).
+- Executed original owner mode-row initialization before the movie/history/selector chain. Native code writes 448 array bytes and gives selected row 2 its first discriminator 1; callbacks complete all 60 bytes of that selected row. Four supplied movie cases now select rows 5/6/7/3, and one geometry changes. Other rows' unwritten words, the full constructor/live activation and sensor capture remain open. [Mode-row initialization](750d-selector-source.md#native-initialization-of-the-upstream-mode-rows).
 - Connected the original movie/history replay through the native current-history getter and EVF object binding to writer-table selection, without a host-supplied object history pointer. Four cases produce rows 5/0 or a diagnostic boundary; unmodified upstream row fields remain zero fixtures, so row 3 and live activation are not established. [History-to-selector binding](750d-selector-source.md#current-history-getter-connected-through-native-evf-binding).
 - Traced the separate native publisher feeding writer-table selection: source-record +4/+8/+12 become selector-context +0/+4/+8. Seven bounded cases show that internal value 5 alone does not establish row 3; two HIST-like fixture prefixes select another row or reach diagnostics. The actual live source-record identity remains open. [Selector source contract](750d-selector-source.md).
 - Native selector/publication and table dispatch now enter the complete prefix of the reviewed mode-3 configuration method before RAW geometry packing. Four cases retain original-property geometry; inactive-driver controls preserve the parameter block and resources. Selector context and initialized resource/driver state remain fixtures, so live activation is still open. [Writer dispatch](750d-raw-geometry.md#native-selection-table-dispatch-and-configuration-prefix).

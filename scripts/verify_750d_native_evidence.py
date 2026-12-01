@@ -196,7 +196,8 @@ def main():
         else:
             raise RuntimeError('Writer dispatch accepted a missing writer-geometry stage')
         for extra in ({'selector_history': True},
-                      {'select_movie_row': True, 'writer_geometry': True, 'selector_history': True}):
+                      {'select_movie_row': True, 'writer_geometry': True, 'selector_history': True},
+                      {'select_movie_row': True, 'initialize_mode_rows': True}):
             try:
                 geometry_source_probe(data, property_record=properties, alternate_geometry=True,
                                       publish_history=True, movie_property=True, **extra)
@@ -244,7 +245,14 @@ def main():
                                                             publish_history=True,
                                                             movie_property=True,
                                                             select_movie_row=True,
-                                                            selector_history=True)):
+                                                            selector_history=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True,
+                                                            selector_history=True,
+                                                            initialize_mode_rows=True)):
                 try:
                     operation()
                 except ValueError:
@@ -310,6 +318,14 @@ def main():
         report['selector_history'] = {'evidence_matches': True,
                                      'both_record_length_and_hash_rejections': True,
                                      'unsupported_replay_modes_rejected': True}
+        expected_mode_rows = json.loads((root / 'docs/evidence/750d-mode-row-initialization.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True, select_movie_row=True,
+                                 selector_history=True, initialize_mode_rows=True) != expected_mode_rows:
+            raise RuntimeError('Native mode-row initialization differs from saved evidence')
+        report['mode_row_initialization'] = {'evidence_matches': True,
+                                            'both_record_length_and_hash_rejections': True,
+                                            'unsupported_replay_mode_rejected': True}
     print(json.dumps(report, indent=2))
 
 
