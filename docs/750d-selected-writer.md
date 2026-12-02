@@ -33,3 +33,22 @@ python scripts/probe_750d_raw_geometry_source.py /private/750d-analysis/record-0
 ```
 
 [Derived evidence](evidence/750d-selected-writer-geometry.json) contains no firmware bytes or disassembly. The aggregate verifier replays all four cases, checks exact report equality, and rejects missing prerequisites and wrong-length/wrong-hash records. The complete saved verification passed 46 default probes plus optional report families, including this new dual-record mode. Earlier report families remain unchanged.
+
+## Controlled address-field continuation
+
+The optional `--selected-address-fields` mode resumes the retained native frame immediately after each selected geometry prefix. Eight controls (two per selected method) supply primary pointer `0x5C62C000`, secondary pointer zero or `0x5C72C000`, and a poison marker in the destination secondary field. These pointer values are controlled inputs, not addresses recovered from a running camera or native allocator.
+
+For every method, native code propagates configuration +104 to driver +180. For a nonzero configuration +112 it sets driver +140 to 1 and copies the value to driver +184. With configuration +112 zero, it sets +140 to zero **without overwriting +184**: the poison marker survives. Driver +188/+192 are zero in both controls. A stale nonzero secondary address therefore cannot be interpreted without its enable field. These are software parameter semantics; they do not identify completed frames or establish hardware buffer roles.
+
+Rows 5/6/7 also consume the four pending resource words in this continuation; row 3 has already consumed them in its prefix. All four converge with those values at driver +108..120 and the original resource slots cleared. Native geometry remains unchanged. Execution stops before the next 76-byte copy call, with original wrapper/method stack depth retained:
+
+| Table row | Stop before native copy call |
+| --- | --- |
+| 3 | `0xFE28DA60` |
+| 5 | `0xFE290092` |
+| 6 | `0xFE290EEE` |
+| 7 | `0xFE291C8E` |
+
+At each boundary the original registers request a 76-byte copy from driver +124 into the object referenced by method-state +32, at offset 8. That copy and the destination object's initialization remain outside this experiment. No successful copy result is supplied. Each trial restores the original CPU context, driver bytes, resources and input fields before the separate arithmetic replay; no pointer control is silently carried into earlier evidence.
+
+Append `--selected-address-fields` to the reproduction command above. [Saved derived address controls](evidence/750d-selected-address-fields.json) are checked by the aggregate verifier, including identified-record and prerequisite rejection. Physical stores, complete configuration methods, RAW initialization, pixel data, cache coherence and completed-frame ownership remain unverified.

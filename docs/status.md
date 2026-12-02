@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Eight selected-method continuation controls establish conditional secondary-address propagation: driver +140 disables use when the input is zero, while driver +184 retains its previous contents. All four selected methods converge at a 76-byte parameter-copy boundary with resource values transferred. Pointer values are supplied controls, not live buffer identities. [Address-field continuation](750d-selected-writer.md#controlled-address-field-continuation).
+
 - Executed the geometry prefixes of the configuration methods actually selected by four native movie/history cases (rows 5/6/7/3), then separately replayed RAW arithmetic and descriptor packing without replacing published geometry. This removes the forced row-3 assumption from this experiment; full method execution, physical stores and frame ownership remain open. [Selected-writer geometry](750d-selected-writer.md).
 
 - Reviewed the supplied news/comparison text and traced its catalogue link to a separate unvalidated RAW candidate at `zahid-bio/magiclantern-750d-raw-experimental`. Recorder integration, diagnostics and software packing are useful references; address normalization, cache assumptions and frame ownership remain unresolved. Tragic Lantern's four checked heads are unchanged. [External source review](external-review-2026-12-01.md).

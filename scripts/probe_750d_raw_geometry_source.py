@@ -15,6 +15,8 @@ Optional native mode-row initialization replaces the earlier zeroed row fields;
 one word per row is left to later callbacks and initially holds a poison marker.
 Selected-writer mode retains the resulting native table and executes its
 configuration prefix before separate RAW arithmetic/packing slices.
+Optional address-field controls resume those native frames with explicit pointer
+fixtures, stopping before the downstream parameter-copy call.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -32,7 +34,7 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
           movie_property=False, select_movie_row=False, writer_geometry=False,
           writer_dispatch=False, selector_history=False, initialize_mode_rows=False,
-          selected_writer=False):
+          selected_writer=False, selected_address_fields=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -56,6 +58,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Mode-row initialization requires the connected history-selector replay')
     if selected_writer and not initialize_mode_rows:
         raise ValueError('Selected writer requires native mode-row initialization')
+    if selected_address_fields and not selected_writer:
+        raise ValueError('Selected address fields require selected-writer replay')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -262,6 +266,9 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         if selected_writer:
             ranges += ((0xfe28ff10, 0xfe290040), (0xfe290d6c, 0xfe290e9c),
                        (0xfe291b0c, 0xfe291c3c))
+        if selected_address_fields:
+            ranges += ((0xfe28da36, 0xfe28da60), (0xfe290040, 0xfe290092),
+                       (0xfe290e9c, 0xfe290eee), (0xfe291c3c, 0xfe291c8e))
         if selector_history:
             ranges += ((0xfe4187e6, 0xfe418808), (0xfe2b8b64, 0xfe2b8b6a),
                        (0xfe2b8bb2, 0xfe2b8bc0), (0xfe30a00e, 0xfe30a04c),
@@ -795,6 +802,61 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     raise RuntimeError('Native selected-writer configuration route mismatch')
                 if words(0x10c528, 4) != ([0] * 4 if expected_row == 3 else resource_values):
                     raise RuntimeError('Wrong resource consumption before the geometry boundary')
+                address_trials = []
+                if selected_address_fields:
+                    # Preserve the native configuration frame. Controlled pointer
+                    # trials are not live buffer identities or geometry outputs.
+                    saved_context = uc.context_save()
+                    saved_driver = bytes(uc.mem_read(driver, 0x120))
+                    saved_resources = bytes(uc.mem_read(0x10c528, 16))
+                    saved_primary = words(config + 104, 1)[0]
+                    saved_secondary = words(config + 112, 1)[0]
+                    saved_calls = list(writer_calls)
+                    address_stop = {3: 0xfe28da60, 5: 0xfe290092,
+                                    6: 0xfe290eee, 7: 0xfe291c8e}[expected_row]
+                    for secondary in (0, 0x5c72c000):
+                        uc.context_restore(saved_context)
+                        uc.mem_write(driver, saved_driver)
+                        uc.mem_write(0x10c528, saved_resources)
+                        writer_calls[:] = saved_calls
+                        put(config + 104, 0x5c62c000)
+                        put(config + 112, secondary)
+                        put(driver + 184, 0xdbdbdbdb)
+                        run(geometry_stop, address_stop)
+                        primary_out = words(driver + 180, 1)[0]
+                        secondary_out = words(driver + 184, 1)[0]
+                        enabled = words(driver + 140, 1)[0]
+                        if (primary_out != 0x5c62c000
+                                or secondary_out != (secondary or 0xdbdbdbdb)
+                                or enabled != int(bool(secondary))
+                                or words(driver + 188, 2) != [0, 0]
+                                or words(driver + 148, 5) != published_fields[:5]
+                                or uc.reg_read(UC_ARM_REG_SP) != stack - 32
+                                or uc.reg_read(UC_ARM_REG_R0) != words(method_state + 32, 1)[0] + 8
+                                or uc.reg_read(UC_ARM_REG_R1) != driver + 124
+                                or uc.reg_read(UC_ARM_REG_R2) != 76):
+                            raise RuntimeError('Selected address-field propagation mismatch')
+                        if (words(driver + 108, 4) != resource_values
+                                or words(0x10c528, 4) != [0] * 4):
+                            raise RuntimeError('Selected suffix resource transfer mismatch')
+                        address_trials.append({
+                            'supplied_primary_pointer': hex(0x5c62c000),
+                            'supplied_secondary_pointer': hex(secondary),
+                            'native_primary_output': hex(primary_out),
+                            'native_secondary_output': hex(secondary_out),
+                            'secondary_enabled': enabled,
+                            'disabled_secondary_retains_poison': secondary == 0,
+                            'native_resource_values_transferred_and_cleared': True,
+                            'geometry_preserved': True,
+                            'stopped_before_copy_call': hex(address_stop),
+                            'copy_size': 76})
+                    uc.context_restore(saved_context)
+                    uc.mem_write(driver, saved_driver)
+                    uc.mem_write(0x10c528, saved_resources)
+                    writer_calls[:] = saved_calls
+                    put(config + 104, saved_primary)
+                    put(config + 112, saved_secondary)
+                    results[-1]['native_selected_address_trials'] = address_trials
                 uc.reg_write(UC_ARM_REG_SP, stack)
                 results[-1]['native_selected_writer'] = {
                     'table_row': expected_row, 'method_entry': hex(method),
@@ -1020,6 +1082,11 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'native_raw_initializer_executed': False,
                        'physical_stores_executed': False,
                        'driver_alias_delta': '0x7e7473e0'})
+    if selected_address_fields:
+        report.update({'selected_address_field_controls_executed': True,
+                       'address_trial_pointers_supplied': True,
+                       'address_fields_live_buffer_identity_validated': False,
+                       'downstream_76_byte_copy_executed': False})
     return report
 
 
@@ -1036,6 +1103,7 @@ def main():
     parser.add_argument('--selector-history', action='store_true')
     parser.add_argument('--initialize-mode-rows', action='store_true')
     parser.add_argument('--selected-writer', action='store_true')
+    parser.add_argument('--selected-address-fields', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -1047,7 +1115,8 @@ def main():
                            writer_dispatch=args.writer_dispatch,
                            selector_history=args.selector_history,
                            initialize_mode_rows=args.initialize_mode_rows,
-                           selected_writer=args.selected_writer), indent=2))
+                           selected_writer=args.selected_writer,
+                           selected_address_fields=args.selected_address_fields), indent=2))
 
 
 if __name__ == '__main__':

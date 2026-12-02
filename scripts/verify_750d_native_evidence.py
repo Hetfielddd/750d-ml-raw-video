@@ -198,7 +198,8 @@ def main():
         for extra in ({'selector_history': True},
                       {'select_movie_row': True, 'writer_geometry': True, 'selector_history': True},
                       {'select_movie_row': True, 'initialize_mode_rows': True},
-                      {'select_movie_row': True, 'selector_history': True, 'selected_writer': True}):
+                      {'select_movie_row': True, 'selector_history': True, 'selected_writer': True},
+                      {'selected_address_fields': True}):
             try:
                 geometry_source_probe(data, property_record=properties, alternate_geometry=True,
                                       publish_history=True, movie_property=True, **extra)
@@ -261,7 +262,16 @@ def main():
                                                             select_movie_row=True,
                                                             selector_history=True,
                                                             initialize_mode_rows=True,
-                                                            selected_writer=True)):
+                                                            selected_writer=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True,
+                                                            selector_history=True,
+                                                            initialize_mode_rows=True,
+                                                            selected_writer=True,
+                                                            selected_address_fields=True)):
                 try:
                     operation()
                 except ValueError:
@@ -342,6 +352,15 @@ def main():
                                  selected_writer=True) != expected_selected_writer:
             raise RuntimeError('Native selected-writer geometry differs from saved evidence')
         report['selected_writer_geometry'] = {'evidence_matches': True,
+                                             'both_record_length_and_hash_rejections': True,
+                                             'unsupported_replay_mode_rejected': True}
+        expected_addresses = json.loads((root / 'docs/evidence/750d-selected-address-fields.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True, select_movie_row=True,
+                                 selector_history=True, initialize_mode_rows=True,
+                                 selected_writer=True, selected_address_fields=True) != expected_addresses:
+            raise RuntimeError('Selected address-field controls differ from saved evidence')
+        report['selected_address_fields'] = {'evidence_matches': True,
                                              'both_record_length_and_hash_rejections': True,
                                              'unsupported_replay_mode_rejected': True}
     print(json.dumps(report, indent=2))
