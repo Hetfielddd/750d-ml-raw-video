@@ -52,3 +52,34 @@ Rows 5/6/7 also consume the four pending resource words in this continuation; ro
 At each boundary the original registers request a 76-byte copy from driver +124 into the object referenced by method-state +32, at offset 8. That copy and the destination object's initialization remain outside this experiment. No successful copy result is supplied. Each trial restores the original CPU context, driver bytes, resources and input fields before the separate arithmetic replay; no pointer control is silently carried into earlier evidence.
 
 Append `--selected-address-fields` to the reproduction command above. [Saved derived address controls](evidence/750d-selected-address-fields.json) are checked by the aggregate verifier, including identified-record and prerequisite rejection. Physical stores, complete configuration methods, RAW initialization, pixel data, cache coherence and completed-frame ownership remain unverified.
+
+## Shared parameter binding and actual native copy
+
+The optional `--selected-parameter-copy` mode requires the address-field controls. It adds native binding of the destination object and executes the previously stopped 76-byte copy in all eight controls.
+
+Static inspection identifies shared manager `0x36720`. Its initializer `0xFE380664` requests allocations of 264, 88, 4, 4, 288 and 56 bytes. Getter `0xFE3806B4` maps index 2 to manager +28, the slot receiving the 88-byte allocation. This experiment **does not execute that initializer or its allocator**. Manager-initialized state and storage at `0x10C800` are supplied. These are parameter-object storage addresses, not sensor-frame buffers.
+
+The actual mode initialization caller slices load index 2, invoke the full native getter, and store its returned pointer at method-state +32:
+
+| Selected row | Binding slice (end exclusive) |
+| --- | --- |
+| 3 | `0xFE28D35C..0xFE28D364` |
+| 5 | `0xFE28F86A..0xFE28F872` |
+| 6 | `0xFE2907C6..0xFE2907CE` |
+| 7 | `0xFE291576..0xFE29157E` |
+
+No host write substitutes for that final binding. Each slice is entered separately with its method-state base in R4; earlier initialization remains outside the replay. The caller CPU context is restored before entering the normal selected configuration route.
+
+The address controls then continue through the original copy call, ARM veneer and original primary memcpy. Every destination byte at object +8..83 must exactly match driver +124..199. The eight-byte header, four-byte tail and eight-byte guard beyond the 88-byte object remain unchanged. The native wrapper/method stack depth is retained on return from memcpy. The next configuration instruction is not executed.
+
+| Driver field | Copied object field | Meaning established in these controls |
+| --- | --- | --- |
+| +140 | +24 | Secondary-input enable flag |
+| +144 | +28 | Channel value 1 |
+| +148..164 | +32..48 | Original published geometry words |
+| +180 | +64 | Supplied primary pointer |
+| +184 | +68 | Supplied secondary pointer, or retained poison when disabled |
+
+Both input pointer controls and the shared-manager storage remain fixtures. In particular, a disabled stale secondary pointer survives the native copy together with enable flag zero. This verifies the parameter handoff; it does not establish active image memory, allocation ownership, frame completion, sensor packing, DMA or cache visibility.
+
+Append `--selected-parameter-copy` to the address-control reproduction command. [Derived binding/copy evidence](evidence/750d-selected-parameter-copy.json) is replayed by the aggregate verifier with input identity and missing-prerequisite checks. Earlier modes retain their saved reports unchanged. Camera bindings remain disabled and milestones 4 and 5 remain partial.

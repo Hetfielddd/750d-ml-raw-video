@@ -17,6 +17,8 @@ Selected-writer mode retains the resulting native table and executes its
 configuration prefix before separate RAW arithmetic/packing slices.
 Optional address-field controls resume those native frames with explicit pointer
 fixtures, stopping before the downstream parameter-copy call.
+Optional parameter-copy mode binds shared storage through the native index-2
+getter/caller and executes the original 76-byte copy. Allocation remains supplied.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -34,7 +36,7 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
           movie_property=False, select_movie_row=False, writer_geometry=False,
           writer_dispatch=False, selector_history=False, initialize_mode_rows=False,
-          selected_writer=False, selected_address_fields=False):
+          selected_writer=False, selected_address_fields=False, selected_parameter_copy=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -60,6 +62,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Selected writer requires native mode-row initialization')
     if selected_address_fields and not selected_writer:
         raise ValueError('Selected address fields require selected-writer replay')
+    if selected_parameter_copy and not selected_address_fields:
+        raise ValueError('Selected parameter copy requires selected address-field controls')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -134,6 +138,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
             for address, size in ((0x1ac2000, 4096), (0x1ac4000, 4096),
                                   (0x200000, 0x60000)):
                 uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
+        if selected_parameter_copy:
+            uc.mem_map(0x36000, 4096, UC_PROT_READ | UC_PROT_WRITE)
         if writer_dispatch or selector_history:
             for address in (0x27000, 0x2f000):
                 uc.mem_map(address, 4096, UC_PROT_READ | UC_PROT_WRITE)
@@ -269,6 +275,12 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         if selected_address_fields:
             ranges += ((0xfe28da36, 0xfe28da60), (0xfe290040, 0xfe290092),
                        (0xfe290e9c, 0xfe290eee), (0xfe291c3c, 0xfe291c8e))
+        if selected_parameter_copy:
+            ranges += ((0xfe3806b4, 0xfe3806f0), (0xfe3806fa, 0xfe3806fe),
+                       (0xfe28d35c, 0xfe28d364), (0xfe28f86a, 0xfe28f872),
+                       (0xfe2907c6, 0xfe2907ce), (0xfe291576, 0xfe29157e),
+                       (0xfe28da60, 0xfe28da64), (0xfe290092, 0xfe290096),
+                       (0xfe290eee, 0xfe290ef2), (0xfe291c8e, 0xfe291c92))
         if selector_history:
             ranges += ((0xfe4187e6, 0xfe418808), (0xfe2b8b64, 0xfe2b8b6a),
                        (0xfe2b8bb2, 0xfe2b8bc0), (0xfe30a00e, 0xfe30a04c),
@@ -337,6 +349,11 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if selected_parameter_copy and configuring_writer and (
+                    0x10c808 <= address < address + size <= 0x10c854
+                    or size == 4 and address in (0x2f244 + 32, 0x2f32c + 32,
+                                                0x2f37c + 32, 0x2f3cc + 32)):
+                return
             if (initialize_mode_rows and not initializing_mode_rows
                     and source_row <= address < address + size <= source_row + 60):
                 selected_row_callback_bytes.update(range(address - source_row, address - source_row + size))
@@ -778,6 +795,25 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     raise RuntimeError('Unexpected selected configuration method/state binding')
                 # Explicit initialized driver/resources and non-geometry pointer
                 # fixtures. The native-selected table and geometry are retained.
+                if selected_parameter_copy:
+                    # Supplied shared-manager initialization and allocated storage;
+                    # the getter result itself is stored by the native caller.
+                    if words(0xfe3807e0, 1) != [0x36720]:
+                        raise RuntimeError('Unexpected shared parameter manager')
+                    put(0x36720 + 20, 1)
+                    put(0x36720 + 28, 0x10c800)
+                    uc.mem_write(0x10c800, bytes([0xdb]) * 88)
+                    uc.mem_write(0x10c858, bytes([0xa5]) * 8)
+                    binding_start = {3: 0xfe28d35c, 5: 0xfe28f86a,
+                                     6: 0xfe2907c6, 7: 0xfe291576}[expected_row]
+                    before_binding = uc.context_save()
+                    put(method_state + 32, 0xdbdbdbdb)
+                    uc.reg_write(UC_ARM_REG_R4, method_state)
+                    run(binding_start, binding_start + 8)
+                    if (words(method_state + 32, 1) != [0x10c800]
+                            or uc.reg_read(UC_ARM_REG_SP) != stack):
+                        raise RuntimeError('Native shared parameter binding mismatch')
+                    uc.context_restore(before_binding)
                 put(method_state, 1)
                 put(method_state + 12, 1)
                 put(method_state + 44, driver)
@@ -839,6 +875,30 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                         if (words(driver + 108, 4) != resource_values
                                 or words(0x10c528, 4) != [0] * 4):
                             raise RuntimeError('Selected suffix resource transfer mismatch')
+                        copy_result = None
+                        if selected_parameter_copy:
+                            uc.mem_write(0x10c800, bytes([0xdb]) * 88)
+                            expected_copy = bytes(uc.mem_read(driver + 124, 76))
+                            run(address_stop, address_stop + 4)
+                            if (bytes(uc.mem_read(0x10c808, 76)) != expected_copy
+                                    or bytes(uc.mem_read(0x10c800, 8)) != bytes([0xdb]) * 8
+                                    or bytes(uc.mem_read(0x10c854, 4)) != bytes([0xdb]) * 4
+                                    or bytes(uc.mem_read(0x10c858, 8)) != bytes([0xa5]) * 8
+                                    or uc.reg_read(UC_ARM_REG_SP) != stack - 32):
+                                raise RuntimeError('Native parameter copy or boundary mismatch')
+                            copy_result = {
+                                'native_binding_slice': [hex(binding_start), hex(binding_start + 8)],
+                                'shared_getter': '0xfe3806b4', 'getter_index': 2,
+                                'bound_object_pointer_supplied_directly': False,
+                                'shared_manager_and_storage_supplied': True,
+                                'native_copy_executed': True, 'copied_bytes': 76,
+                                'destination_offset': 8,
+                                'copied_geometry_u32': words(0x10c800 + 32, 5),
+                                'copied_primary_pointer': hex(words(0x10c800 + 64, 1)[0]),
+                                'copied_secondary_pointer': hex(words(0x10c800 + 68, 1)[0]),
+                                'copied_secondary_enabled': words(0x10c800 + 24, 1)[0],
+                                'header_tail_and_outer_guard_preserved': True,
+                                'native_frame_retained': True}
                         address_trials.append({
                             'supplied_primary_pointer': hex(0x5c62c000),
                             'supplied_secondary_pointer': hex(secondary),
@@ -850,6 +910,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                             'geometry_preserved': True,
                             'stopped_before_copy_call': hex(address_stop),
                             'copy_size': 76})
+                        if copy_result is not None:
+                            address_trials[-1]['native_parameter_copy'] = copy_result
                     uc.context_restore(saved_context)
                     uc.mem_write(driver, saved_driver)
                     uc.mem_write(0x10c528, saved_resources)
@@ -1087,6 +1149,10 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'address_trial_pointers_supplied': True,
                        'address_fields_live_buffer_identity_validated': False,
                        'downstream_76_byte_copy_executed': False})
+    if selected_parameter_copy:
+        report.update({'selected_parameter_binding_and_copy_executed': True,
+                       'shared_parameter_allocator_executed': False,
+                       'downstream_76_byte_copy_executed': True})
     return report
 
 
@@ -1104,6 +1170,7 @@ def main():
     parser.add_argument('--initialize-mode-rows', action='store_true')
     parser.add_argument('--selected-writer', action='store_true')
     parser.add_argument('--selected-address-fields', action='store_true')
+    parser.add_argument('--selected-parameter-copy', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -1116,7 +1183,8 @@ def main():
                            selector_history=args.selector_history,
                            initialize_mode_rows=args.initialize_mode_rows,
                            selected_writer=args.selected_writer,
-                           selected_address_fields=args.selected_address_fields), indent=2))
+                           selected_address_fields=args.selected_address_fields,
+                           selected_parameter_copy=args.selected_parameter_copy), indent=2))
 
 
 if __name__ == '__main__':

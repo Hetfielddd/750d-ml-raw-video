@@ -199,7 +199,8 @@ def main():
                       {'select_movie_row': True, 'writer_geometry': True, 'selector_history': True},
                       {'select_movie_row': True, 'initialize_mode_rows': True},
                       {'select_movie_row': True, 'selector_history': True, 'selected_writer': True},
-                      {'selected_address_fields': True}):
+                      {'selected_address_fields': True},
+                      {'selected_parameter_copy': True}):
             try:
                 geometry_source_probe(data, property_record=properties, alternate_geometry=True,
                                       publish_history=True, movie_property=True, **extra)
@@ -271,7 +272,17 @@ def main():
                                                             selector_history=True,
                                                             initialize_mode_rows=True,
                                                             selected_writer=True,
-                                                            selected_address_fields=True)):
+                                                            selected_address_fields=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True,
+                                                            selector_history=True,
+                                                            initialize_mode_rows=True,
+                                                            selected_writer=True,
+                                                            selected_address_fields=True,
+                                                            selected_parameter_copy=True)):
                 try:
                     operation()
                 except ValueError:
@@ -363,6 +374,16 @@ def main():
         report['selected_address_fields'] = {'evidence_matches': True,
                                              'both_record_length_and_hash_rejections': True,
                                              'unsupported_replay_mode_rejected': True}
+        expected_parameter_copy = json.loads((root / 'docs/evidence/750d-selected-parameter-copy.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True, select_movie_row=True,
+                                 selector_history=True, initialize_mode_rows=True,
+                                 selected_writer=True, selected_address_fields=True,
+                                 selected_parameter_copy=True) != expected_parameter_copy:
+            raise RuntimeError('Native selected parameter binding/copy differs from saved evidence')
+        report['selected_parameter_copy'] = {'evidence_matches': True,
+                                           'both_record_length_and_hash_rejections': True,
+                                           'unsupported_replay_mode_rejected': True}
     print(json.dumps(report, indent=2))
 
 

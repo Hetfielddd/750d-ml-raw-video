@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Connected each selected method's original index-2 getter/caller binding to its 76-byte native parameter copy. Eight controls preserve the destination header/tail and carry geometry, pointer values and secondary enable into the shared object. Shared-manager storage and input pointers remain fixtures; allocator execution and sensor-frame ownership remain open. [Shared parameter handoff](750d-selected-writer.md#shared-parameter-binding-and-actual-native-copy).
+
 - Eight selected-method continuation controls establish conditional secondary-address propagation: driver +140 disables use when the input is zero, while driver +184 retains its previous contents. All four selected methods converge at a 76-byte parameter-copy boundary with resource values transferred. Pointer values are supplied controls, not live buffer identities. [Address-field continuation](750d-selected-writer.md#controlled-address-field-continuation).
 
 - Executed the geometry prefixes of the configuration methods actually selected by four native movie/history cases (rows 5/6/7/3), then separately replayed RAW arithmetic and descriptor packing without replacing published geometry. This removes the forced row-3 assumption from this experiment; full method execution, physical stores and frame ownership remain open. [Selected-writer geometry](750d-selected-writer.md).
