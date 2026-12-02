@@ -1,6 +1,6 @@
 # Research status
 
-Last updated: December 1, 2026.
+Last updated: December 3, 2026.
 
 Target: Canon EOS 750D / Rebel T6i, Canon firmware 1.1.0.
 Scope: PC-only research. The owner's camera and SD card have not been used.
@@ -8,6 +8,8 @@ Scope: PC-only research. The owner's camera and SD card have not been used.
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 
 ## Completed
+
+- Executed the geometry prefixes of the configuration methods actually selected by four native movie/history cases (rows 5/6/7/3), then separately replayed RAW arithmetic and descriptor packing without replacing published geometry. This removes the forced row-3 assumption from this experiment; full method execution, physical stores and frame ownership remain open. [Selected-writer geometry](750d-selected-writer.md).
 
 - Reviewed the supplied news/comparison text and traced its catalogue link to a separate unvalidated RAW candidate at `zahid-bio/magiclantern-750d-raw-experimental`. Recorder integration, diagnostics and software packing are useful references; address normalization, cache assumptions and frame ownership remain unresolved. Tragic Lantern's four checked heads are unchanged. [External source review](external-review-2026-12-01.md).
 - Executed original owner mode-row initialization before the movie/history/selector chain. Native code writes 448 array bytes and gives selected row 2 its first discriminator 1; callbacks complete all 60 bytes of that selected row. Four supplied movie cases now select rows 5/6/7/3, and one geometry changes. Other rows' unwritten words, the full constructor/live activation and sensor capture remain open. [Mode-row initialization](750d-selector-source.md#native-initialization-of-the-upstream-mode-rows).

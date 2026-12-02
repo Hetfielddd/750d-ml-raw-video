@@ -13,6 +13,8 @@ The separate history-selector mode binds the native current-history getter's
 record through the EVF object, without forcing the conditional writer route.
 Optional native mode-row initialization replaces the earlier zeroed row fields;
 one word per row is left to later callbacks and initially holds a poison marker.
+Selected-writer mode retains the resulting native table and executes its
+configuration prefix before separate RAW arithmetic/packing slices.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -29,7 +31,8 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
           movie_property=False, select_movie_row=False, writer_geometry=False,
-          writer_dispatch=False, selector_history=False, initialize_mode_rows=False):
+          writer_dispatch=False, selector_history=False, initialize_mode_rows=False,
+          selected_writer=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -51,6 +54,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('History selector requires native movie row selection without conditional writer geometry')
     if initialize_mode_rows and not selector_history:
         raise ValueError('Mode-row initialization requires the connected history-selector replay')
+    if selected_writer and not initialize_mode_rows:
+        raise ValueError('Selected writer requires native mode-row initialization')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -116,7 +121,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                               (0x43000, 4096), (0x6b000, 4096)):
             uc.mem_map(address, size, UC_PROT_READ | UC_PROT_WRITE)
         uc.mem_map(stop, 4096, UC_PROT_READ | UC_PROT_EXEC)
-        if writer_geometry:
+        if writer_geometry or selected_writer:
             # Scoped RAW driver/table alias, separate from the primary memcpy pages.
             for runtime in (0x8000c000, 0x8000f000):
                 source = runtime + 0x7e7473e0
@@ -243,17 +248,20 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe3c70ae, 0xfe3c70dc), (0xfe3c7134, 0xfe3c714a),
                        (0xfe3c8f2c, 0xfe3c8f86), (0xfe3c67fe, 0xfe3c68ce),
                        (0xfe3c68ee, 0xfe3c6900))
-        if writer_geometry:
+        if writer_geometry or selected_writer:
             ranges += ((0xfe28d9f6, 0xfe28da36), (0xfe83952c, 0xfe839536),
                        (0xfe83954e, 0xfe839560), (0x8000c67e, 0x8000c700),
                        (0x8000c454, 0x8000c460))
-        if writer_dispatch:
+        if writer_dispatch or selected_writer:
             ranges += ((0xfe1c6a40, 0xfe1c6a5c), (0xfe2489c0, 0xfe248a64),
                        (0xfe248b08, 0xfe248b26), (0xfe30a6cc, 0xfe30a6f4),
                        (0xfe1c6c3e, 0xfe1c6c50), (0xfe28d8dc, 0xfe28da36),
                        (0xfe3d88c2, 0xfe3d88e4), (0xfe3d881c, 0xfe3d882e),
                        (0xfe3d8878, 0xfe3d8890), (0xfe3d889c, 0xfe3d88a0),
                        (0xfe2cfb24, 0xfe2cfb2e), (0xfe28db80, 0xfe28db86))
+        if selected_writer:
+            ranges += ((0xfe28ff10, 0xfe290040), (0xfe290d6c, 0xfe290e9c),
+                       (0xfe291b0c, 0xfe291c3c))
         if selector_history:
             ranges += ((0xfe4187e6, 0xfe418808), (0xfe2b8b64, 0xfe2b8b6a),
                        (0xfe2b8bb2, 0xfe2b8bc0), (0xfe30a00e, 0xfe30a04c),
@@ -272,6 +280,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         setting_movie = False
         selecting_view = False
         configuring_writer = False
+        writer_driver = 0x10c600 if selected_writer else 0x10b000
         writer_calls = []
         binding_history = False
         history_selector_calls = []
@@ -288,9 +297,10 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     0xfe4187e6, 0xfe30a00e, 0xfe309eba, 0xfe309e80,
                     0xfe1c6a40, 0xfe2489e2, 0xfe2489c0):
                 history_selector_calls.append(hex(address))
-            if writer_dispatch and configuring_writer and address in (
+            if (writer_dispatch or selected_writer) and configuring_writer and address in (
                     0xfe1c6a40, 0xfe2489e2, 0xfe2489c0, 0xfe30a6cc,
-                    0xfe1c6c3e, 0xfe28d8dc, 0xfe3d88c2, 0xfe3d881c, 0xfe2cfb24):
+                    0xfe1c6c3e, 0xfe28d8dc, 0xfe28ff10, 0xfe290d6c, 0xfe291b0c,
+                    0xfe3d88c2, 0xfe3d881c, 0xfe2cfb24):
                 writer_calls.append(hex(address))
             if address == 0xfe446d6a:
                 property_requests.append(emulator.reg_read(UC_ARM_REG_R0))
@@ -331,9 +341,9 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     (published, published + 0x130), (0x10b100, 0x10b12c)))
                     or size == 4 and address in (0x27258, 0x2725c, 0x27260, 0x2b324)):
                 return
-            if configuring_writer and 0x10b000 <= address < address + size <= 0x10b120:
+            if configuring_writer and writer_driver <= address < address + size <= writer_driver + 0x120:
                 return
-            if configuring_writer and writer_dispatch and size == 4 and address in (
+            if configuring_writer and (writer_dispatch or selected_writer) and size == 4 and address in (
                     0x27258, 0x2725c, 0x27260, 0x2b324,
                     0x10c528, 0x10c52c, 0x10c530, 0x10c534):
                 return
@@ -740,14 +750,62 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     'selected_row_word_44_after_callbacks': words(context + 48, 1)[0],
                     'native_hist_table_selector_input_prefixes': initialized_table_inputs,
                     'selected_row_first_word_after_movie_properties': words(context + 4, 1)[0]}
-        if writer_geometry:
-            # Conditional mode-3 method body; actual live method selection is
-            # outside this replay. No geometry fields are rewritten by the host.
-            driver, config, state = 0x10b000, published + 0x74, 0x1ac2220
+        if writer_geometry or selected_writer:
+            # Either the old conditional mode-3 fixture or the method selected
+            # by initialized history. Live activation remains outside the replay.
+            # No geometry fields are rewritten by the host.
+            driver, config, state = writer_driver, published + 0x74, 0x1ac2220
             configuring_writer = True
             uc.reg_write(UC_ARM_REG_SP, stack)
             uc.reg_write(UC_ARM_REG_LR, stop | 1)
-            if writer_dispatch:
+            if selected_writer:
+                method, method_state, continuation, geometry_stop, state_literal = {
+                    3: (0xfe28d8dc, 0x2f244, 0xfe28d908, 0xfe28da36, 0xfe28dc90),
+                    5: (0xfe28ff10, 0x2f32c, 0xfe28ff3c, 0xfe290040, 0xfe290164),
+                    6: (0xfe290d6c, 0x2f37c, 0xfe290d98, 0xfe290e9c, 0xfe291134),
+                    7: (0xfe291b0c, 0x2f3cc, 0xfe291b38, 0xfe291c3c, 0xfe291ed4),
+                }[expected_row]
+                table = words(0x27258, 1)[0]
+                if (words(table + 48, 1) != [method | 1]
+                        or words(state_literal, 1) != [method_state]):
+                    raise RuntimeError('Unexpected selected configuration method/state binding')
+                # Explicit initialized driver/resources and non-geometry pointer
+                # fixtures. The native-selected table and geometry are retained.
+                put(method_state, 1)
+                put(method_state + 12, 1)
+                put(method_state + 44, driver)
+                put(0x6b580, 0x10b400)
+                put(0x2b32c + 24, 0x10c500)
+                resource_values = [0x110, 0x220, 0x330, 0x440]
+                uc.mem_write(0x10c528, struct.pack('<4I', *resource_values))
+                put(config + 12, 0x10c200)
+                put(config + 28, 0x10c240)
+                uc.reg_write(UC_ARM_REG_R0, object_address)
+                run(0xfe30a6cc, 0xfe3ce0fc)
+                if uc.reg_read(UC_ARM_REG_LR) & ~1 != continuation:
+                    raise RuntimeError('Selected method entered an unreviewed logger continuation')
+                run(continuation, geometry_stop)
+                expected_calls = [hex(a) for a in (0xfe30a6cc, 0xfe1c6c3e, method, 0xfe3d88c2)]
+                if expected_row == 3:
+                    expected_calls.extend(['0xfe3d881c'] * 4)
+                expected_calls.append('0xfe2cfb24')
+                if (writer_calls != expected_calls or words(0x27258, 1) != [table]
+                        or words(config + 124, 8) != published_fields
+                        or uc.reg_read(UC_ARM_REG_SP) != stack - 32):
+                    raise RuntimeError('Native selected-writer configuration route mismatch')
+                if words(0x10c528, 4) != ([0] * 4 if expected_row == 3 else resource_values):
+                    raise RuntimeError('Wrong resource consumption before the geometry boundary')
+                uc.reg_write(UC_ARM_REG_SP, stack)
+                results[-1]['native_selected_writer'] = {
+                    'table_row': expected_row, 'method_entry': hex(method),
+                    'method_state': hex(method_state), 'native_calls_reached': writer_calls,
+                    'logger_continuation': hex(continuation),
+                    'configuration_prefix_stopped_before': hex(geometry_stop),
+                    'native_selected_table_preserved': True,
+                    'published_geometry_preserved': True,
+                    'supplied_driver_initialized_and_active': True,
+                    'resource_slots_consumed_before_boundary': expected_row == 3}
+            elif writer_dispatch:
                 selector_context, object_address = 0x10c000, 0x10c300
                 for offset, value in ((0, 1), (4, 0), (8, 5)):
                     put(selector_context + offset, value)
@@ -951,6 +1009,17 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'written_mode_row_fields_supplied_by_host': False,
                        'unmodified_upstream_row_fields_zero_supplied': False,
                        'entire_owner_constructor_executed': False})
+    if selected_writer:
+        report.update({'initialized_history_selected_writer_prefix_executed': True,
+                       'selected_mode_methods_executed': True,
+                       'entire_selected_configuration_methods_executed': False,
+                       'writer_method_or_selector_context_supplied_directly': False,
+                       'geometry_fields_supplied_after_publication': False,
+                       'initial_driver_resources_and_ancillary_pointers_supplied': True,
+                       'descriptor_scratch_and_shadow_supplied': True,
+                       'native_raw_initializer_executed': False,
+                       'physical_stores_executed': False,
+                       'driver_alias_delta': '0x7e7473e0'})
     return report
 
 
@@ -966,6 +1035,7 @@ def main():
     parser.add_argument('--writer-dispatch', action='store_true')
     parser.add_argument('--selector-history', action='store_true')
     parser.add_argument('--initialize-mode-rows', action='store_true')
+    parser.add_argument('--selected-writer', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -976,7 +1046,8 @@ def main():
                            writer_geometry=args.writer_geometry,
                            writer_dispatch=args.writer_dispatch,
                            selector_history=args.selector_history,
-                           initialize_mode_rows=args.initialize_mode_rows), indent=2))
+                           initialize_mode_rows=args.initialize_mode_rows,
+                           selected_writer=args.selected_writer), indent=2))
 
 
 if __name__ == '__main__':

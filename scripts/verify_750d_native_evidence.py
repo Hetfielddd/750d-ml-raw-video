@@ -197,7 +197,8 @@ def main():
             raise RuntimeError('Writer dispatch accepted a missing writer-geometry stage')
         for extra in ({'selector_history': True},
                       {'select_movie_row': True, 'writer_geometry': True, 'selector_history': True},
-                      {'select_movie_row': True, 'initialize_mode_rows': True}):
+                      {'select_movie_row': True, 'initialize_mode_rows': True},
+                      {'select_movie_row': True, 'selector_history': True, 'selected_writer': True}):
             try:
                 geometry_source_probe(data, property_record=properties, alternate_geometry=True,
                                       publish_history=True, movie_property=True, **extra)
@@ -252,7 +253,15 @@ def main():
                                                             movie_property=True,
                                                             select_movie_row=True,
                                                             selector_history=True,
-                                                            initialize_mode_rows=True)):
+                                                            initialize_mode_rows=True),
+                              lambda: geometry_source_probe(code, property_record=table,
+                                                            alternate_geometry=True,
+                                                            publish_history=True,
+                                                            movie_property=True,
+                                                            select_movie_row=True,
+                                                            selector_history=True,
+                                                            initialize_mode_rows=True,
+                                                            selected_writer=True)):
                 try:
                     operation()
                 except ValueError:
@@ -326,6 +335,15 @@ def main():
         report['mode_row_initialization'] = {'evidence_matches': True,
                                             'both_record_length_and_hash_rejections': True,
                                             'unsupported_replay_mode_rejected': True}
+        expected_selected_writer = json.loads((root / 'docs/evidence/750d-selected-writer-geometry.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
+                                 publish_history=True, movie_property=True, select_movie_row=True,
+                                 selector_history=True, initialize_mode_rows=True,
+                                 selected_writer=True) != expected_selected_writer:
+            raise RuntimeError('Native selected-writer geometry differs from saved evidence')
+        report['selected_writer_geometry'] = {'evidence_matches': True,
+                                             'both_record_length_and_hash_rejections': True,
+                                             'unsupported_replay_mode_rejected': True}
     print(json.dumps(report, indent=2))
 
 
