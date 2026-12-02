@@ -110,3 +110,5 @@ Before each control the prior configuration is restored, then native publication
 [Derived pool/ring/publication evidence](evidence/750d-publisher-address-fields.json) includes all eight controls and their downstream native parameter copies. Append `--publisher-address-fields` to the previous reproduction command. The aggregate verifier checks exact equality, prerequisite rejection and identified-record rejection. Earlier reports remain unchanged.
 
 The final configuration address fields are now native outputs from explicit upstream fixtures. Their physical/live allocation, pixel contents, frame completion, reuse interval and cache contract remain unresolved. No camera or SD access occurred; bindings remain disabled and roadmap milestones 4 and 5 remain partial.
+
+The subsequent [secondary-ring initialization and rotation experiment](750d-secondary-ring.md) executes the native resource getter and initializer without replacing this report. It shows that rotation ignores slot bookkeeping words and therefore cannot establish safe reuse by itself.
