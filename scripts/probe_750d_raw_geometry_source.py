@@ -19,6 +19,8 @@ Optional address-field controls resume those native frames with explicit pointer
 fixtures, stopping before the downstream parameter-copy call.
 Optional parameter-copy mode binds shared storage through the native index-2
 getter/caller and executes the original 76-byte copy. Allocation remains supplied.
+Optional address publication uses native pool/ring getters and EVF packet stores
+to replace direct configuration-address assignments with upstream fixtures.
 Initial manager/registry state remain fixtures.
 The logger is an explicit cut; its return value is not supplied or consumed.
 No pixels, hardware registers or filesystem are accessed.
@@ -36,7 +38,8 @@ from probe_750d_raw_dump import PROPERTY_SHA256
 def probe(data, *, property_record=None, alternate_geometry=False, publish_history=False,
           movie_property=False, select_movie_row=False, writer_geometry=False,
           writer_dispatch=False, selector_history=False, initialize_mode_rows=False,
-          selected_writer=False, selected_address_fields=False, selected_parameter_copy=False):
+          selected_writer=False, selected_address_fields=False, selected_parameter_copy=False,
+          publisher_address_fields=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -64,6 +67,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Selected address fields require selected-writer replay')
     if selected_parameter_copy and not selected_address_fields:
         raise ValueError('Selected parameter copy requires selected address-field controls')
+    if publisher_address_fields and not selected_parameter_copy:
+        raise ValueError('Publisher address fields require selected parameter copy')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -281,6 +286,10 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe2907c6, 0xfe2907ce), (0xfe291576, 0xfe29157e),
                        (0xfe28da60, 0xfe28da64), (0xfe290092, 0xfe290096),
                        (0xfe290eee, 0xfe290ef2), (0xfe291c8e, 0xfe291c92))
+        if publisher_address_fields:
+            ranges += ((0xfe2b91ec, 0xfe2b91fc), (0xfe2b9278, 0xfe2b927e),
+                       (0xfe2cedbc, 0xfe2cee32), (0xfe2cee84, 0xfe2ceec0),
+                       (0xfe26dad4, 0xfe26daf8))
         if selector_history:
             ranges += ((0xfe4187e6, 0xfe418808), (0xfe2b8b64, 0xfe2b8b6a),
                        (0xfe2b8bb2, 0xfe2b8bc0), (0xfe30a00e, 0xfe30a04c),
@@ -349,6 +358,9 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if publisher_address_fields and configuring_writer and size == 4 and address in (
+                    0x10c904, 0x10c944):
+                return
             if selected_parameter_copy and configuring_writer and (
                     0x10c808 <= address < address + size <= 0x10c854
                     or size == 4 and address in (0x2f244 + 32, 0x2f32c + 32,
@@ -847,6 +859,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     saved_resources = bytes(uc.mem_read(0x10c528, 16))
                     saved_primary = words(config + 104, 1)[0]
                     saved_secondary = words(config + 112, 1)[0]
+                    saved_config = bytes(uc.mem_read(config, 208))
                     saved_calls = list(writer_calls)
                     address_stop = {3: 0xfe28da60, 5: 0xfe290092,
                                     6: 0xfe290eee, 7: 0xfe291c8e}[expected_row]
@@ -855,8 +868,72 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                         uc.mem_write(driver, saved_driver)
                         uc.mem_write(0x10c528, saved_resources)
                         writer_calls[:] = saved_calls
-                        put(config + 104, 0x5c62c000)
-                        put(config + 112, secondary)
+                        publisher_result = None
+                        if publisher_address_fields:
+                            # Inputs belong to explicit upstream pool/ring fixtures.
+                            # No host assignment to the final address fields.
+                            uc.mem_write(config, saved_config)
+                            if (words(0xfe2cf044, 1) != [0x2b29c]
+                                    or words(0xfe2cf04c, 1) != [0x6b4e4]
+                                    or words(0xfe26db94, 1) != [0x27130]):
+                                raise RuntimeError('Unexpected native pool/ring manager binding')
+                            put(0x2b29c, 1)
+                            signature = words(0xfea558c8, 1)[0]
+                            for pool_index, owner, entries, pointer in (
+                                    (2, 0x10c880, 0x10c900, 0x5c52c000),
+                                    (3, 0x10c8c0, 0x10c940, 0x5c62c000)):
+                                put(0x6b4e4 + pool_index * 4, owner)
+                                put(owner, signature)
+                                put(owner + 8, entries)
+                                put(owner + 16, 1)
+                                put(owner + 20, 0)
+                                put(entries, pointer)
+                                put(entries + 4, 0)
+                            put(0x27130 + 24, 2)
+                            put(0x27130 + 40 + 2 * 4, secondary)
+                            retained_writer_context = uc.context_save()
+                            uc.reg_write(UC_ARM_REG_SP, stack)
+                            run(0xfe2b91ec, 0xfe3ce0fc)
+                            if uc.reg_read(UC_ARM_REG_LR) & ~1 != 0xfe2ceeb2:
+                                raise RuntimeError('First pool getter reached an unreviewed logger')
+                            run(0xfe2ceeb2, 0xfe3ce0fc)
+                            if uc.reg_read(UC_ARM_REG_LR) & ~1 != 0xfe2ceeb2:
+                                raise RuntimeError('Second pool getter reached an unreviewed logger')
+                            run(0xfe2ceeb2, 0xfe2b91fc)
+                            run(0xfe2b9278, 0xfe3ce0fc)
+                            if uc.reg_read(UC_ARM_REG_LR) & ~1 != 0xfe26daee:
+                                raise RuntimeError('Ring getter reached an unreviewed logger')
+                            run(0xfe26daee, 0xfe2b927e)
+                            if (words(stack + 212, 4) != [0x5c52c000, 0x5c62c000,
+                                                          0, secondary]
+                                    or words(0x10c904, 1) != [1]
+                                    or words(0x10c944, 1) != [1]):
+                                raise RuntimeError('Native EVF packet address provenance mismatch')
+                            uc.reg_write(UC_ARM_REG_R0, stack + 0xc0)
+                            uc.reg_write(UC_ARM_REG_LR, stop | 1)
+                            run(0xfe309f14, stop)
+                            if (words(config + 104, 3) != [0x5c62c000, 0x5c52c000, secondary]
+                                    or words(config + 124, 8) != published_fields):
+                                raise RuntimeError('Native publisher address/geometry mismatch')
+                            uc.context_restore(retained_writer_context)
+                            publisher_result = {
+                                'native_pool_getter': '0xfe2cedbc',
+                                'native_pool_indices': [2, 3],
+                                'native_ring_getter': '0xfe26dad4',
+                                'supplied_ring_index': 2,
+                                'native_pool_statuses_after_get': [1, 1],
+                                'packet_primary_offset': 24,
+                                'packet_secondary_offset': 32,
+                                'native_publisher': '0xfe309f14',
+                                'config_primary_offset': 104,
+                                'config_secondary_offset': 112,
+                                'final_config_address_fields_supplied_directly': False,
+                                'upstream_pool_and_ring_storage_supplied': True,
+                                'published_geometry_preserved': True,
+                                'logger_continuations': ['0xfe2ceeb2', '0xfe2ceeb2', '0xfe26daee']}
+                        else:
+                            put(config + 104, 0x5c62c000)
+                            put(config + 112, secondary)
                         put(driver + 184, 0xdbdbdbdb)
                         run(geometry_stop, address_stop)
                         primary_out = words(driver + 180, 1)[0]
@@ -910,14 +987,19 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                             'geometry_preserved': True,
                             'stopped_before_copy_call': hex(address_stop),
                             'copy_size': 76})
+                        if publisher_result is not None:
+                            address_trials[-1]['native_packet_address_publication'] = publisher_result
                         if copy_result is not None:
                             address_trials[-1]['native_parameter_copy'] = copy_result
                     uc.context_restore(saved_context)
                     uc.mem_write(driver, saved_driver)
                     uc.mem_write(0x10c528, saved_resources)
                     writer_calls[:] = saved_calls
-                    put(config + 104, saved_primary)
-                    put(config + 112, saved_secondary)
+                    if publisher_address_fields:
+                        uc.mem_write(config, saved_config)
+                    else:
+                        put(config + 104, saved_primary)
+                        put(config + 112, saved_secondary)
                     results[-1]['native_selected_address_trials'] = address_trials
                 uc.reg_write(UC_ARM_REG_SP, stack)
                 results[-1]['native_selected_writer'] = {
@@ -1153,6 +1235,11 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         report.update({'selected_parameter_binding_and_copy_executed': True,
                        'shared_parameter_allocator_executed': False,
                        'downstream_76_byte_copy_executed': True})
+    if publisher_address_fields:
+        report.update({'native_pool_ring_packet_address_publication_executed': True,
+                       'upstream_pool_ring_inputs_supplied': True,
+                       'final_configuration_address_fields_supplied_directly': False,
+                       'native_pool_allocator_executed': False})
     return report
 
 
@@ -1171,6 +1258,7 @@ def main():
     parser.add_argument('--selected-writer', action='store_true')
     parser.add_argument('--selected-address-fields', action='store_true')
     parser.add_argument('--selected-parameter-copy', action='store_true')
+    parser.add_argument('--publisher-address-fields', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -1184,7 +1272,8 @@ def main():
                            initialize_mode_rows=args.initialize_mode_rows,
                            selected_writer=args.selected_writer,
                            selected_address_fields=args.selected_address_fields,
-                           selected_parameter_copy=args.selected_parameter_copy), indent=2))
+                           selected_parameter_copy=args.selected_parameter_copy,
+                           publisher_address_fields=args.publisher_address_fields), indent=2))
 
 
 if __name__ == '__main__':

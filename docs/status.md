@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Removed direct configuration-address assignments in eight new controls: native pool-index-3 and separate ring getters feed EVF packet stores, the actual publisher, selected writer propagation and shared parameter copy. Original geometry is preserved. Pool/ring entries remain supplied fixtures; their allocation, live frame identity and reuse/cache ownership remain open. [Pool/ring address publication](750d-selected-writer.md#native-poolring-addresses-through-evf-publication).
+
 - Connected each selected method's original index-2 getter/caller binding to its 76-byte native parameter copy. Eight controls preserve the destination header/tail and carry geometry, pointer values and secondary enable into the shared object. Shared-manager storage and input pointers remain fixtures; allocator execution and sensor-frame ownership remain open. [Shared parameter handoff](750d-selected-writer.md#shared-parameter-binding-and-actual-native-copy).
 
 - Eight selected-method continuation controls establish conditional secondary-address propagation: driver +140 disables use when the input is zero, while driver +184 retains its previous contents. All four selected methods converge at a 76-byte parameter-copy boundary with resource values transferred. Pointer values are supplied controls, not live buffer identities. [Address-field continuation](750d-selected-writer.md#controlled-address-field-continuation).

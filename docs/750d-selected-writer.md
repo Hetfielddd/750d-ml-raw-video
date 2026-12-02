@@ -83,3 +83,30 @@ The address controls then continue through the original copy call, ARM veneer an
 Both input pointer controls and the shared-manager storage remain fixtures. In particular, a disabled stale secondary pointer survives the native copy together with enable flag zero. This verifies the parameter handoff; it does not establish active image memory, allocation ownership, frame completion, sensor packing, DMA or cache visibility.
 
 Append `--selected-parameter-copy` to the address-control reproduction command. [Derived binding/copy evidence](evidence/750d-selected-parameter-copy.json) is replayed by the aggregate verifier with input identity and missing-prerequisite checks. Earlier modes retain their saved reports unchanged. Camera bindings remain disabled and milestones 4 and 5 remain partial.
+
+## Native pool/ring addresses through EVF publication
+
+The optional `--publisher-address-fields` mode requires parameter-copy mode. It removes direct host assignments to configuration +104/+112 in the eight controls. The native getters and EVF packet stores now supply those fields through the complete original publisher `0xFE309F14`.
+
+The newly executed path is:
+
+1. Caller `0xFE2B91EC..0xFE2B91FC` invokes pool getter `0xFE2CEDBC` with indices 2 and 3. The native caller stores the returned pointers at SP +212 and +216.
+2. Separate caller `0xFE2B9278..0xFE2B927E` invokes ring getter `0xFE26DAD4` and stores its return at SP +224.
+3. The packet starts at SP +192. Publisher `0xFE309F14` maps packet +24 (SP +216) to configuration +104, packet +20 to configuration +108, and packet +32 (SP +224) to configuration +112. The same packet retains the original property-derived RAW geometry.
+4. The retained selected-method frame resumes, propagates those addresses, and executes the previously checked 76-byte copy into the native-bound shared object.
+
+The primary-input pointer therefore comes from **pool index 3 in this branch**; it is not the pointer returned for index 2. The secondary-input pointer comes from a different four-slot ring. This distinction matters when tracing allocation and reuse; the two inputs must not be assumed to belong to one alternating pool.
+
+### Explicit supplied state and cuts
+
+Pool initialization flag `0x2B29C`, pointer table `0x6B4E4`, original signature, owner storage, entry storage, selected index 0 and entry status zero are fixtures. Index-2 and index-3 entries hold `0x5C52C000` and `0x5C62C000`, respectively. Actual getter execution changes both tested entry statuses to 1. No native allocator or busy-entry search branch is executed, and that status change is not a sensor-completion signal.
+
+The ring manager is `0x27130`; selected index 2 and its entry (zero or `0x5C72C000`) are supplied. This experiment executes its getter, not ring advancement, allocation or live producer code. It does not infer ring ownership or a safe lifetime from the getter.
+
+Each pool getter explicitly omits its logger body at checked continuation `0xFE2CEEB2`; the ring getter similarly resumes at `0xFE26DAEE`. No logger return value is supplied or consumed. These are separately entered EVF caller slices, not the complete EVF handler. Temporary CPU context changes are restored before resuming the retained writer frame.
+
+Before each control the prior configuration is restored, then native publication replaces its fields. The probe asserts exact primary/secondary provenance, native pool status changes and unchanged published RAW geometry. After the controls the complete saved configuration and original writer context are restored for the separate arithmetic replay. Re-publication can overwrite ancillary fields outside geometry; it is performed after the tested configuration prefix and does not establish that a complete driver method can run against all of that re-published ancillary state.
+
+[Derived pool/ring/publication evidence](evidence/750d-publisher-address-fields.json) includes all eight controls and their downstream native parameter copies. Append `--publisher-address-fields` to the previous reproduction command. The aggregate verifier checks exact equality, prerequisite rejection and identified-record rejection. Earlier reports remain unchanged.
+
+The final configuration address fields are now native outputs from explicit upstream fixtures. Their physical/live allocation, pixel contents, frame completion, reuse interval and cache contract remain unresolved. No camera or SD access occurred; bindings remain disabled and roadmap milestones 4 and 5 remain partial.
