@@ -1,6 +1,6 @@
 # Canon 750D Live View readout event source
 
-On firmware 1.1.0, Canon registers the producer of EVF event 5 with the `HEAD2` HD interrupt. The registration programs a line threshold. The callback subsequently posts a four-word message containing the EVF context, event number 5 and two zero words. The native task selects `evfReadOutDoneInterrupt` in states 3 through 6. The tested path gives the recorder a readout timing reference and leaves RAW channel completion and destination ownership to be verified separately.
+In the isolated empty-registry fixture on firmware 1.1.0, Canon registers the producer of EVF event 5 with the first free timing slot, labelled `HEAD2`. A later [paired registration replay](750d-evf-timing-pair.md) preserves the preceding event-4 registration: event 4 then uses HEAD2 and event 5 uses HEAD3. HEAD2 is not an unconditional event-5 binding. The registration programs a line threshold. The callback subsequently posts a four-word message containing the EVF context, event number 5 and two zero words. The native task selects `evfReadOutDoneInterrupt` in states 3 through 6. The tested path gives the recorder a readout timing reference and leaves RAW channel completion and destination ownership to be verified separately.
 
 ## Registration and line interrupt
 

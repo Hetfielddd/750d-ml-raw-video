@@ -1,0 +1,139 @@
+{
+  "passed": true,
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "cases": [
+    {
+      "supplied_parameter_line": 160,
+      "supplied_readout_line": 700,
+      "registrations": [
+        {
+          "event": 4,
+          "registration_site": "0xfe2b9826",
+          "native_registry_slot": 0,
+          "profile_line": 160,
+          "irq_name": "HEAD2",
+          "irq_number": 32,
+          "irq_callback": "0xfe2a182c",
+          "post_callback": "0xfe2b830a"
+        },
+        {
+          "event": 5,
+          "registration_site": "0xfe2b9832",
+          "native_registry_slot": 1,
+          "profile_line": 700,
+          "irq_name": "HEAD3",
+          "irq_number": 48,
+          "irq_callback": "0xfe2a18a6",
+          "post_callback": "0xfe2b8336"
+        }
+      ],
+      "task_requests": [
+        {
+          "event": 4,
+          "payload": 0,
+          "extra": 0,
+          "frame_pointer_or_identifier_in_request": false
+        },
+        {
+          "event": 5,
+          "payload": 0,
+          "extra": 0,
+          "frame_pointer_or_identifier_in_request": false
+        }
+      ],
+      "native_registry_preserved_between_registrations": true
+    },
+    {
+      "supplied_parameter_line": 700,
+      "supplied_readout_line": 600,
+      "registrations": [
+        {
+          "event": 4,
+          "registration_site": "0xfe2b9826",
+          "native_registry_slot": 0,
+          "profile_line": 700,
+          "irq_name": "HEAD2",
+          "irq_number": 32,
+          "irq_callback": "0xfe2a182c",
+          "post_callback": "0xfe2b830a"
+        },
+        {
+          "event": 5,
+          "registration_site": "0xfe2b9832",
+          "native_registry_slot": 1,
+          "profile_line": 600,
+          "irq_name": "HEAD3",
+          "irq_number": 48,
+          "irq_callback": "0xfe2a18a6",
+          "post_callback": "0xfe2b8336"
+        }
+      ],
+      "task_requests": [
+        {
+          "event": 4,
+          "payload": 0,
+          "extra": 0,
+          "frame_pointer_or_identifier_in_request": false
+        },
+        {
+          "event": 5,
+          "payload": 0,
+          "extra": 0,
+          "frame_pointer_or_identifier_in_request": false
+        }
+      ],
+      "native_registry_preserved_between_registrations": true
+    },
+    {
+      "supplied_parameter_line": 128,
+      "supplied_readout_line": 523,
+      "registrations": [
+        {
+          "event": 4,
+          "registration_site": "0xfe2b9826",
+          "native_registry_slot": 0,
+          "profile_line": 128,
+          "irq_name": "HEAD2",
+          "irq_number": 32,
+          "irq_callback": "0xfe2a182c",
+          "post_callback": "0xfe2b830a"
+        },
+        {
+          "event": 5,
+          "registration_site": "0xfe2b9832",
+          "native_registry_slot": 1,
+          "profile_line": 524,
+          "irq_name": "HEAD3",
+          "irq_number": 48,
+          "irq_callback": "0xfe2a18a6",
+          "post_callback": "0xfe2b8336"
+        }
+      ],
+      "task_requests": [
+        {
+          "event": 4,
+          "payload": 0,
+          "extra": 0,
+          "frame_pointer_or_identifier_in_request": false
+        },
+        {
+          "event": 5,
+          "payload": 0,
+          "extra": 0,
+          "frame_pointer_or_identifier_in_request": false
+        }
+      ],
+      "native_registry_preserved_between_registrations": true
+    }
+  ],
+  "initial_registry_empty_supplied": true,
+  "mode_profile_and_objects_supplied": true,
+  "kernel_irq_setup_executed": false,
+  "logger_executed": false,
+  "pre_post_helper_executed": false,
+  "task_enqueue_executed": false,
+  "physical_timing_emulated": false,
+  "registers_are_passive_ram": true,
+  "raw_dma_status_or_pixels_validated": false,
+  "camera_binding_enabled": false
+}

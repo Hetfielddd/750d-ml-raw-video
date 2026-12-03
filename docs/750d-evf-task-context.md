@@ -1,5 +1,7 @@
 # HEAD2 message, native queue and EVF task context
 
+The hardware-slot selection in this report is the earlier isolated empty-registry fixture. The [paired timing experiment](750d-evf-timing-pair.md) places event 5 in HEAD3 after event 4 takes HEAD2; the native queue/task checks below remain valid for their supplied registration state.
+
 A connected PC replay now removes the host-supplied receive pointer from the [HEAD2 event-5 investigation](750d-evf-readout-source.md). The native producer inserts its envelope into an actual primary-kernel FIFO fast path. Native receive then removes that same pointer, extracts its words and returns its real result through the original receive epilogue to the EVF worker and state dispatcher. At state 5 / event 5, the task route reaches `evfReadOutDoneInterrupt` with the IRQ nesting count and IRQ-context flag both zero.
 
 This qualifies the intended software task route. It does not run a scheduler or measure live timing. A separately invoked candidate copy request at the paused handler-entry boundary also passes native admission and reaches controller preparation, with no DMA start or mapped image buffers.

@@ -1,0 +1,32 @@
+# First real frame: current readiness and smallest useful experiment
+
+Reviewed December 3, 2026. Target: Canon EOS 750D firmware 1.1.0. No sensor frame has been acquired. Camera and SD testing remain outside the owner's current PC-only authorization.
+
+## What is usable now
+
+The project has readable identified target code, an ARM build environment, bounded execution of relevant Canon paths, and reusable copy/queue/file-writing code tested with synthetic images. Native experiments identify conditional RAW preparation addresses and geometry, parameter submission, event routes and callback behavior. These are software findings under explicit supplied state; they do not provide a verified camera source.
+
+The first-frame adapter must still return UNVERIFIED. The current C capture API explicitly rejects the Canon 750D source without invoking its callbacks. No result here authorizes enabling it.
+
+## What still prevents one real frame
+
+| Required fact | Current evidence | What remains |
+| --- | --- | --- |
+| Which memory contains the intended image | Conditional preparation address and native parameter routing | Actual active source and address interpretation in the tested camera mode |
+| How to interpret its bytes | Original-property dimensions and scalar descriptor arithmetic | Runtime geometry, row stride, packing and a real image check |
+| When the write is complete | Canon IRQ/callback/event paths | A qualified transfer completion tied to that exact source |
+| How long the image stays readable | Native pool/ring rotation and next-start order | A stable copy interval or verified ownership mechanism |
+| Whether the CPU sees current data | Native copy/cache operands | Actual primary memory attributes and visibility |
+| How to export the bytes | Tested PC file pipeline and Canon dump-request reference | Camera-side file integration and a verified bounded source read |
+
+Successful notification alone is insufficient: existing native controls can set RAW/aggregate flags with no image transfer. Ring rotation alone is insufficient: the advance function ignores slot bookkeeping words. Event 5's hardware timing slot also depends on preceding registrations. These are concrete reasons the camera source is still disabled, not extra requirements added for video quality.
+
+## Smallest useful route
+
+The first acceptance target is one inspectable sensor image with its dimensions, stride and packing recorded. A continuous MLV movie, high resolution, high frame rate and sustained card speed are subsequent goals.
+
+Before copying pixels, a minimal diagnostic needs to correlate the active configuration, address submitted to RAW, relevant completion/status observation, and the next reuse/start. It must retain the identity of each submitted request. Hardware observations would test relationships that passive-register PC fixtures cannot establish. Its source reads and memory/cache assumptions must be reviewed before use; being a diagnostic does not make arbitrary hardware reads safe.
+
+Only after a usable source interval is established should a one-shot path copy a bounded image and export bytes plus metadata for independent inspection. A raw payload with metadata can satisfy this first-image investigation; video packaging is not the initial blocker. Canon's existing `lv_raw_dump` is an address/size reference, not an already validated shortcut: current tests stop before its file helper and show that disabled or zero-source conditions can still prepare requests.
+
+This note is a readiness decision, not a camera test package or an installation procedure. No camera module is claimed ready. The next research should resolve completion/address ownership or prepare the concrete observations needed to resolve it; expanding unrelated firmware coverage does not by itself advance the first-image acceptance condition. An ETA cannot be inferred from probe counts or code volume.
