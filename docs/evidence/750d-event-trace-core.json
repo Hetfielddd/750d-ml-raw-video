@@ -2,7 +2,7 @@
   "passed": true,
   "pinned_revision": "142472e95054d73640f50789ac0fd66325499d82",
   "baseline_core_sha256": "39a6c8ea82a381f365c6da1aa18da57d199d0c2f75e24762e9dd6aacc24e5dbb",
-  "diagnostic_core_sha256": "6a1c0168a1e14aaee803492bf9d53eeaaf6753f355bf6cca8a391fa04eb2e341",
+  "diagnostic_core_sha256": "4bc16e77274eb3b372962654c483c951255fe4293524bb2e5a43a812a50af369",
   "control_core_sha256": "39a6c8ea82a381f365c6da1aa18da57d199d0c2f75e24762e9dd6aacc24e5dbb",
   "full_core_relinked": true,
   "new_unresolved_symbols": [],
@@ -22,10 +22,10 @@
       "total": 297735
     },
     "diagnostic": {
-      "text": 211960,
+      "text": 212216,
       "data": 36161,
-      "bss": 59904,
-      "total": 308025
+      "bss": 65024,
+      "total": 313401
     }
   },
   "raw_and_vsync_macros_remain_disabled": true,

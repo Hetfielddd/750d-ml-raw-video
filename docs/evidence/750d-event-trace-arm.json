@@ -5,18 +5,19 @@
       "passed": true,
       "target": "ARMv7-R Thumb, Cortex-R4 compiler target",
       "emulator_cpu": "Cortex-R5 (Unicorn)",
-      "elf_sha256": "cda761647a2cbd7ab2266104c3ae848688a5bfa69753f1bb4cefd506a8186d34",
+      "elf_sha256": "092c0c8a47f29e11cc15d3b3c7917b3dd23bbc6dcf81fa659e5796acebc8d518",
       "hardware_validated": false
     },
     "adapter": {
       "passed": true,
       "target": "ARMv7-R Thumb, Cortex-R4 compiler target",
       "emulator_cpu": "Cortex-R5 (Unicorn)",
-      "elf_sha256": "83340d2930f13e26a86c0543e3e0c04304bad1bb72907b23b05e44d079b15023",
+      "elf_sha256": "2331aaec10ec60b659f917e57cbc6c11eedc8f86b8fc4aa59c04966cb98d0044",
       "hardware_validated": false,
-      "exact_two_snapshot_read_sequences_verified": true,
+      "uninstrumented_control_also_passed": true,
+      "exact_snapshot_and_context_guard_reads_verified": true,
       "partial_error_reentry_export_and_irq_guards_verified": true,
-      "legacy_v1_and_raw_context_v2_parsed": true,
+      "legacy_v1_v2_and_context_v3_parsed": true,
       "arm_output_parsed_and_invalid_traces_rejected": true
     },
     "upstream_hook": {
@@ -29,6 +30,6 @@
   },
   "unguarded_adapter_rejected": true,
   "camera_image_built_or_run": false,
-  "wire_version": 2,
-  "wire_bytes": 7452
+  "wire_version": 3,
+  "wire_bytes": 12572
 }

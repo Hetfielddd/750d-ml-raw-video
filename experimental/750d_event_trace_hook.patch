@@ -9,7 +9,7 @@
 +#if !defined(CONFIG_750D) || !defined(EVF_STATE)
 +#error "Capture trace hook requires the reviewed 750D EVF platform"
 +#endif
-+    uint32_t trace_token = self == EVF_STATE ? ml750d_trace_before(input, old_state) : 0;
++    uint32_t trace_token = self == EVF_STATE ? ml750d_trace_before(input, old_state, (uint32_t)x, (uint32_t)self) : 0;
 +#endif
 @@ -201,0 +211,3 @@
 +#ifdef CONFIG_750D_CAPTURE_TRACE

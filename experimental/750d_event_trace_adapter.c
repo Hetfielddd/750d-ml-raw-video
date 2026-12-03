@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Compile-only research adapter. These primary RAM bindings have not been
+/* PC-tested research adapter. These primary RAM bindings have not been
  * validated on the owner's camera. No MMIO/peer/pixel address is dereferenced. */
 #if !defined(CONFIG_750D) || !defined(CONFIG_750D_FW_110_TRACE_RESEARCH)
 #error "This adapter requires an explicitly reviewed 750D 1.1.0 research build"
@@ -7,6 +7,7 @@
 #include "750d_event_trace.h"
 static struct ml750d_event_trace trace;
 static unsigned exporting;
+static uint32_t active_context, active_state_object;
 /* Primary core only. A memory clobber prevents motion of journal accesses
  * across the bounded critical section. No file operation runs inside it. */
 static uint32_t lock(void)
@@ -23,9 +24,10 @@ static void unlock(uint32_t flags)
                      : "=&r"(now) : "r"(flags) : "memory");
 }
 static uint32_t load(uint32_t address) { return *(volatile const uint32_t *)(uintptr_t)address; }
-static struct ml750d_trace_sample sample(void)
+static struct ml750d_trace_sample sample(uint32_t context, uint32_t state_object)
 {
-    struct ml750d_trace_sample s;
+    struct ml750d_trace_sample s={0};
+    uint32_t low=context & ~0x40000000u;
     s.vd_before = load(0x26bac);
     s.candidate = load(0x26bec);
     s.config_104 = load(0x6b3f8);
@@ -37,6 +39,30 @@ static struct ml750d_trace_sample sample(void)
     s.raw_enabled = load(0x2af7c);
     s.restricted = load(0x2af80);
     s.requested_tag = load(0x2afa4);
+    s.handler_context=context;
+    s.published_context=load(0x4af4);
+    s.global_parameter_state=load(0x26bc8);
+    s.mode_index=load(0x2725c);
+    /* The original worker's context argument must match Canon's publication.
+     * This address filter excludes ROM/MMIO/TCM and wrap; it does not certify
+     * an allocation, MPU attributes, cache visibility or a live image lease.
+     * Only a matching context->state-object link admits its four state words. */
+    if (!context) s.context_check=ML750D_CONTEXT_UNAVAILABLE;
+    else if (context != s.published_context) s.context_check=ML750D_CONTEXT_DIFFERENT;
+    else if (!state_object || context==0x26b94 || context==state_object ||
+             (context & 3) || low < 0x10000 || low > 0x20000000u-200)
+        s.context_check=ML750D_CONTEXT_UNSUPPORTED;
+    else {
+        s.context_state_object=load(context+12);
+        if (s.context_state_object != state_object) s.context_check=ML750D_CONTEXT_BAD_LINK;
+        else {
+            s.context_check=ML750D_CONTEXT_MATCH;
+            s.context_switch_state=load(context+52);
+            s.context_pool23=load(context+80);
+            s.context_alternate=load(context+84);
+            s.context_auxiliary=load(context+88);
+        }
+    }
     s.vd_after = load(0x26bac);
     return s;
 }
@@ -47,14 +73,19 @@ int ml750d_trace_request(unsigned limit)
     unlock(flags);
     return result;
 }
-uint32_t ml750d_trace_before(unsigned input, unsigned old_state)
+uint32_t ml750d_trace_before(unsigned input, unsigned old_state,
+                           uint32_t context, uint32_t state_object)
 {
     struct ml750d_trace_sample s;
     uint32_t flags=lock(), token=0;
     if (!exporting && (trace.state == ML750D_TRACE_ARMED || trace.state == ML750D_TRACE_RUNNING) &&
         input >= 3 && input <= 5 && old_state >= 3 && old_state <= 6) {
-        s=sample();
-        token=ml750d_trace_enter(&trace,input,old_state,&s);
+        if (trace.active) token=ml750d_trace_enter(&trace,input,old_state,0);
+        else {
+            s=sample(context,state_object);
+            token=ml750d_trace_enter(&trace,input,old_state,&s);
+        }
+        if (token) { active_context=context; active_state_object=state_object; }
     }
     unlock(flags);
     return token;
@@ -65,8 +96,10 @@ void ml750d_trace_after(uint32_t token, unsigned new_state, uint32_t result)
     uint32_t flags;
     if (!token) return;
     flags=lock();
-    s=sample();
-    ml750d_trace_leave(&trace,token,new_state,result,&s);
+    if (trace.state==ML750D_TRACE_RUNNING && trace.active==token && !exporting) {
+        s=sample(active_context,active_state_object);
+        ml750d_trace_leave(&trace,token,new_state,result,&s);
+    } else ml750d_trace_leave(&trace,token,new_state,result,0);
     unlock(flags);
 }
 /* This legacy raw-pointer accessor still requires caller serialization.

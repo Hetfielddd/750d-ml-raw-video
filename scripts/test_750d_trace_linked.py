@@ -16,7 +16,7 @@ from inspect_750d_trace import inspect_trace, summarize_trace
 
 
 def run_case(elf, symbols, output_root, kind):
-    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ
     from unicorn.arm_const import (UC_CPU_ARM_CORTEX_A9, UC_ARM_REG_R0, UC_ARM_REG_R1,
                                    UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP,
                                    UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR)
@@ -34,7 +34,7 @@ def run_case(elf, symbols, output_root, kind):
         uc.mem_map(lo,hi-lo)
         uc.mem_write(address,data[offset:offset+filesz])
         ranges.append((lo,hi))
-    for address,size in ((0x4000,4096),(0x26000,4096),(0x27000,4096),(0x2a000,4096),(0x6b000,4096),(0x400000,0x10000),(0x500000,4096)):
+    for address,size in ((0x4000,4096),(0x26000,4096),(0x27000,4096),(0x28000,4096),(0x2a000,4096),(0x6b000,4096),(0x400000,0x10000),(0x500000,4096)):
         uc.mem_map(address,size)
     uc.reg_write(UC_ARM_REG_CPSR,0x13)
     sentinel=0x500000
@@ -51,7 +51,11 @@ def run_case(elf, symbols, output_root, kind):
     written=[0]
     fail_write=[kind=='partial_then_retry']
     raw_enabled=0 if kind=='preserve_existing' else 1
-    protected=((0x26b94,0x26c40),(0x2af78,0x2afb0),(0x6b31c,0x6b450),(0x44f8,0x44fc))
+    handler_context={'context_unmapped':0xd0000100,'context_null':0,
+                     'context_unaligned':0x28002,'global_as_context':0x26b94}.get(kind,0x28000)
+    context_reads=[]
+    protected=((0x26b94,0x26c40),(0x2af78,0x2afb0),(0x6b31c,0x6b450),
+               (0x44f8,0x44fc),(0x4af4,0x4af8),(0x28000,0x28100))
 
     def cstring(address):
         value=bytearray()
@@ -88,6 +92,10 @@ def run_case(elf, symbols, output_root, kind):
             sent[0]=True; uc.emu_stop(); return
         if address in (symbols['ml750d_trace_before'],symbols['ml750d_trace_after']):
             hook_order.append('before' if address==symbols['ml750d_trace_before'] else 'after')
+            if address==symbols['ml750d_trace_before']:
+                actual=[uc.reg_read(r) for r in registers]
+                if actual[1:] != [5,handler_context,0x27000]:
+                    raise RuntimeError('Hook did not pass original context/state object to observer')
         if address not in services: return
         name=services[address]; a,b,c,d=[uc.reg_read(r) for r in registers]
         service_calls.append(name)
@@ -97,7 +105,7 @@ def run_case(elf, symbols, output_root, kind):
                 raise RuntimeError('File service called with IRQs masked')
             if name=='test_original_transition':
                 fifth=struct.unpack('<I',uc.mem_read(uc.reg_read(UC_ARM_REG_SP),4))[0]
-                if [a,b,d,fifth]!=[0x27000,0x1111,0x2222,0x3333] or c not in (3,4,5):
+                if [a,b,d,fifth]!=[0x27000,handler_context,0x2222,0x3333] or c not in (3,4,5):
                     raise RuntimeError('Patched hook changed original transition arguments')
                 if uc.reg_read(UC_ARM_REG_CPSR)&0xc0:
                     raise RuntimeError('Observer left interrupts masked around original transition')
@@ -106,6 +114,8 @@ def run_case(elf, symbols, output_root, kind):
                 word(0x26bac,11+c)
                 word(0x6b400,0x5c920000+c*0x100000)
                 word(0x2afa4,0)
+                word(0x28034,4);word(0x26bc8,1)
+                if kind=='context_changed': word(0x4af4,0x28004)
                 result=0x80000007
             elif name=='menu_add':
                 if cstring(a)!='Debug' or c!=1: raise RuntimeError('Unexpected diagnostic menu registration')
@@ -146,6 +156,9 @@ def run_case(elf, symbols, output_root, kind):
         if any(address<hi and address+size>lo for lo,hi in protected):
             failures.append('Diagnostic wrote monitored Canon RAM'); uc.emu_stop()
     uc.hook_add(UC_HOOK_MEM_WRITE,native_write)
+    def context_read(uc,access,address,size,value,data):
+        context_reads.append((address,size))
+    uc.hook_add(UC_HOOK_MEM_READ,context_read,begin=0x28000,end=0x28fff)
 
     def call(name,*args):
         sent[0]=False
@@ -178,9 +191,13 @@ def run_case(elf, symbols, output_root, kind):
             word(0x6b3f8,0x5c720000);word(0x6b400,0x5c820000);word(0x6b404,0x5c62c000)
             word(0x6b410,29);word(0x6b414,1600);word(0x6b418,1062)
             word(0x2af7c,raw_enabled);word(0x2af80,raw_enabled);word(0x2afa4,17 if raw_enabled else 0)
+            word(0x4af4,0x28004 if kind=='context_mismatch' else handler_context)
+            word(0x2800c,0x27004 if kind=='context_bad_link' else 0x27000)
+            word(0x28034,1);word(0x28050,1);word(0x28054,0);word(0x28058,1)
+            word(0x26bc8,0);word(0x2725c,5)
             word(0x27000+28,5)
             hook_order.clear()
-            result=call('stateobj_lv_spy',0x27000,0x1111,event,0x2222,0x3333)
+            result=call('stateobj_lv_spy',0x27000,handler_context,event,0x2222,0x3333)
             if result!=0x80000007 or hook_order!=['before','original','after']:
                 raise RuntimeError('Patched hook changed original result or observer placement')
         call('trace_cancel',0,0)
@@ -210,7 +227,28 @@ def run_case(elf, symbols, output_root, kind):
             raise RuntimeError('Linked export lost RAW enable/restriction context')
         if 'does not establish a completed sensor frame' not in summarize_trace(parsed):
             raise RuntimeError('Plain-language report omitted the ownership limit')
-        if any(last.read_bytes()[28+3*116:]): raise RuntimeError('Unused export entries were not zero')
+        expected_check={'context_unmapped':'unsupported_address','context_null':'unavailable',
+                        'context_unaligned':'unsupported_address','global_as_context':'unsupported_address',
+                        'context_bad_link':'state_object_mismatch','context_mismatch':'different_publication'}.get(kind,'matched')
+        for record in parsed['records']:
+            for phase in ('before','after'):
+                sample=record[phase]
+                check='different_publication' if kind=='context_changed' and phase=='after' else expected_check
+                if (sample['handler_context']!=hex(handler_context) or sample['context_check']!=check
+                        or sample['global_parameter_state']!=(0 if phase=='before' else 1)):
+                    raise RuntimeError('Linked hook lost context identity/global-state observation')
+                if check=='matched':
+                    if (sample['context_switch_state']!=(1 if phase=='before' else 4)
+                            or sample['context_pool23']!=1 or sample['context_alternate']!=0):
+                        raise RuntimeError('Linked hook lost qualified context fields')
+                elif sample['context_switch_state'] is not None:
+                    raise RuntimeError('Unqualified context reported readable state')
+        one=[(0x28000+offset,4) for offset in (12,52,80,84,88)]
+        expected_reads=(one*3 if kind=='context_changed' else [(0x2800c,4)]*6 if kind=='context_bad_link'
+                        else one*6 if expected_check=='matched' else [])
+        if context_reads!=expected_reads:
+            raise RuntimeError('Linked observer dereferenced rejected context or read extra fields')
+        if any(last.read_bytes()[28+3*196:]): raise RuntimeError('Unused export entries were not zero')
         if notifications[-1]!='Saved %s': raise RuntimeError('Successful export was not acknowledged')
         if kind=='preserve_existing':
             if names!=['EVF0002.BIN'] or (directory/'EVF0000.BIN').read_bytes()!=b'' or (directory/'EVF0001.BIN').read_bytes()!=b'previous-log':
@@ -218,6 +256,7 @@ def run_case(elf, symbols, output_root, kind):
         return {'case':kind,'passed':True,'saved_events':[3,4,5],'export_bytes':last.stat().st_size,
                 'file_names':names,'partial_prefix_kept':kind=='partial_then_retry',
                 'completed_sensor_frame_inferred':False,'raw_enable_flag_observed':raw_enabled,
+                'context_check_before':expected_check,'qualified_context_reads':len(context_reads),
                 'native_monitored_canon_ram_writes':0}
     finally:
         for f in files.values(): f.close()
@@ -238,7 +277,8 @@ def main():
     output=Path(tempfile.mkdtemp(prefix='trace-flow-',dir=root))
     if output.resolve().parent!=root: raise RuntimeError('Unexpected test output directory')
     cases=[run_case(args.elf.resolve(),symbols,output,kind) for kind in
-           ('preserve_existing','partial_then_retry','create_error')]
+           ('preserve_existing','partial_then_retry','create_error','context_unmapped','context_null',
+            'context_unaligned','global_as_context','context_bad_link','context_mismatch','context_changed')]
     report={'passed':True,'linked_core_sha256':hashlib.sha256(args.elf.read_bytes()).hexdigest(),
             'cases':cases,'linked_core_callbacks_executed':True,
             'patched_hook_arguments_return_and_pair_order_verified':True,

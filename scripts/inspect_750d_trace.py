@@ -6,8 +6,8 @@ from pathlib import Path
 import struct
 
 CAPACITY, HEADER_WORDS = 64, 7
-FORMATS = {1: (9,23), 2: (12,29)}
-SIZE = 4 * (HEADER_WORDS + CAPACITY * FORMATS[2][1])
+FORMATS = {1: (9,23), 2: (12,29), 3: (22,49)}
+SIZE = 4 * (HEADER_WORDS + CAPACITY * FORMATS[3][1])
 
 
 def inspect_trace(data):
@@ -39,8 +39,25 @@ def inspect_trace(data):
                             'candidate':hex(candidate),'config_104':hex(a),
                             'config_112':hex(b),'config_116':hex(c),
                             'format_flag':flag,'width':width,'height':height})
-            if version == 2:
+            if version >= 2:
                 samples[-1].update(dict(zip(('raw_enabled','restricted','requested_tag'),values[9:12])))
+            if version >= 3:
+                context,published,linked,check,parameter,mode,switch,pool,alternate,auxiliary=values[12:22]
+                checks={0:'unavailable',1:'matched',2:'different_publication',3:'unsupported_address',4:'state_object_mismatch'}
+                if check not in checks or check!=1 and any((switch,pool,alternate,auxiliary)):
+                    raise ValueError('Invalid context observation or unqualified context fields')
+                if (check==0 and context or check==2 and (not context or context==published)
+                        or check in (1,3,4) and (not context or context!=published)
+                        or check==1 and (context&3 or context==0x26b94 or not linked or linked==context
+                                        or not 0x10000 <= (context&~0x40000000) <= 0x20000000-200)):
+                    raise ValueError('Inconsistent context identity metadata')
+                samples[-1].update({'handler_context':hex(context),'published_context':hex(published),
+                    'context_state_object':hex(linked),'context_check':checks[check],
+                    'global_parameter_state':parameter,'mode_index':mode,
+                    'context_switch_state':switch if check==1 else None,
+                    'context_pool23':pool if check==1 else None,
+                    'context_alternate':alternate if check==1 else None,
+                    'context_auxiliary':auxiliary if check==1 else None})
         records.append({'token':token,'event':event,'old_state':old_state,
                         'new_state':new_state,'transition_result':hex(result),
                         'before':samples[0],'after':samples[1]})
@@ -56,11 +73,15 @@ def summarize_trace(report):
     raw_line=(f"RAW enable flag set in {sum(bool(x) for x in known)}/{len(known)} snapshots."
               if known else "RAW enable flag was not recorded in version 1.")
     changed=sum(s['counter_changed_during_sample'] for s in samples)
+    context_line=''
+    if report['version']>=3:
+        matched=sum(s['context_check']=='matched' for s in samples)
+        context_line=f'Context identity checks matched in {matched}/{len(samples)} snapshots; this is not a frame lease.\n'
     return (f"Event journal v{report['version']}; transitions: {report['record_count']}; "
             f"stopped: {report['stop_reason']}.\n"
             f"Vertical timing: {events.count(3)}; parameter setup: {events.count(4)}; "
             f"readout notices: {events.count(5)}.\n{raw_line}\n"
-            f"Counter changed within {changed}/{len(samples)} snapshots.\n"
+            f"Counter changed within {changed}/{len(samples)} snapshots.\n{context_line}"
             "This journal does not establish a completed sensor frame.")
 
 def main():

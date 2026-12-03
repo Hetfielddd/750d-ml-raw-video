@@ -17,11 +17,18 @@ class PrimaryRAM:
         emulator.reg_write(UC_ARM_REG_CPSR,0x13)
         emulator.mem_map(0x4000,4096,UC_PROT_READ | UC_PROT_WRITE)
         emulator.mem_map(0x6b000, 4096, UC_PROT_READ | UC_PROT_WRITE)
-        allowed = {0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x2af7c,0x2af80,0x2afa4}
+        allowed = {0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x2af7c,0x2af80,0x2afa4,0x4af4,0x26bc8,0x2725c,0x3000c,0x30034,0x30050,0x30054,0x30058}
         def read(uc, access, address, size, value, data):
-            if address in allowed:
+            if address in allowed or 0x30000 <= address < 0x31000:
                 self.reads.append(address)
-        emulator.hook_add(UC_HOOK_MEM_READ,read)
+        # Scope read instrumentation to observer inputs. Unicorn's broad read
+        # hook changes execution of an unrelated conditional-load test block
+        # with this ELF; the same ELF passes without that broad hook.
+        if getattr(self,'instrument',True):
+            for address in allowed:
+                if address < 0x30000 or address >= 0x31000:
+                    emulator.hook_add(UC_HOOK_MEM_READ,read,begin=address,end=address+3)
+            emulator.hook_add(UC_HOOK_MEM_READ,read,begin=0x30000,end=0x30fff)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -50,7 +57,7 @@ def main():
             sources.append(adapter)
             extra = ['-DCONFIG_750D','-DCONFIG_750D_FW_110_TRACE_RESEARCH']
         elf = build/(suite+'.elf')
-        subprocess.run([str(gcc),*flags,*extra,*map(str,sources),'-lgcc','-o',str(elf)],check=True)
+        subprocess.run([str(gcc),*flags,*extra,*map(str,sources),'-lc','-lgcc','-o',str(elf)],check=True)
         bridge = PrimaryRAM() if suite=='adapter' else None
         symbols = {}
         if bridge:
@@ -61,12 +68,19 @@ def main():
                     symbols[parts[2]]=int(parts[0],16)
         results[suite] = execute(elf,test,symbols=symbols,io_bridge=bridge)
         if bridge:
-            snapshot = [0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x2af7c,0x2af80,0x2afa4,0x26bac]
-            if bridge.reads != snapshot * 2 + [0x26bec,0x6b414]:
-                raise RuntimeError('Unexpected primary-RAM sample reads, including disabled/filter controls')
-            results[suite]['exact_two_snapshot_read_sequences_verified'] = True
+            control=PrimaryRAM(); control.instrument=False
+            execute(elf,test,symbols=symbols,io_bridge=control)
+            results[suite]['uninstrumented_control_also_passed']=True
+            prefix=[0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x2af7c,0x2af80,0x2afa4,0x4af4,0x26bc8,0x2725c]
+            linked=[0x3000c]; valid=linked+[0x30034,0x30050,0x30054,0x30058]
+            expected=[]
+            for extra_reads in ([],[],[],[],linked,linked,valid,[],valid,valid,valid,valid):
+                expected+=prefix+extra_reads+[0x26bac]
+            if bridge.reads != expected+[0x26bec,0x6b414]:
+                raise RuntimeError('Unexpected primary/context reads or rejected context was dereferenced')
+            results[suite]['exact_snapshot_and_context_guard_reads_verified'] = True
             from inspect_750d_trace import inspect_trace
-            output = bytes(bridge.emulator.mem_read(symbols['trace'],7452))
+            output = bytes(bridge.emulator.mem_read(symbols['trace'],12572))
             parsed = inspect_trace(output)
             if (parsed['record_count'] != 1 or parsed['records'][0]['event'] != 4
                     or parsed['records'][0]['transition_result'] != '0x80000007'
@@ -82,19 +96,30 @@ def main():
                 else:
                     raise RuntimeError('Parser accepted an invalid or active trace')
             (build/'synthetic-primary-trace.bin').write_bytes(output)
-            exported = bytes(bridge.emulator.mem_read(symbols['trace_test_export'],7452))
-            if inspect_trace(exported) != parsed or any(exported[144:]):
+            exported = bytes(bridge.emulator.mem_read(symbols['trace_test_export'],12572))
+            if inspect_trace(exported) != parsed or any(exported[224:]):
                 raise RuntimeError('Actual ARM export changed committed records or leaked unused entries')
             (build/'synthetic-exported-trace.bin').write_bytes(exported)
             results[suite]['partial_error_reentry_export_and_irq_guards_verified'] = True
             import struct
-            v2=list(struct.unpack_from('<29I',exported,28))
-            legacy_record=v2[:5]+v2[5:14]+v2[17:26]
-            legacy=struct.pack('<7I',1,3,1,1,1,0,1)+struct.pack('<23I',*legacy_record)+bytes(63*92)
-            old=inspect_trace(legacy)
-            if old['records'][0]['before']['config_112']!='0xb' or 'raw_enabled' in old['records'][0]['before']:
-                raise RuntimeError('Legacy version-1 trace compatibility failed')
-            results[suite]['legacy_v1_and_raw_context_v2_parsed'] = True
+            for offset,value in ((28+17*4,0),(28+20*4,2),(28+42*4,4)):
+                corrupt=bytearray(exported)
+                struct.pack_into('<I',corrupt,offset,value)
+                try: inspect_trace(corrupt)
+                except ValueError: pass
+                else: raise RuntimeError('Parser accepted inconsistent context metadata')
+            v3=list(struct.unpack_from('<49I',exported,28))
+            for version,n,record in ((1,23,v3[:5]+v3[5:14]+v3[27:36]),
+                                      (2,29,v3[:5]+v3[5:17]+v3[27:39])):
+                legacy=struct.pack('<7I',version,3,1,1,1,0,v3[0])+struct.pack('<'+str(n)+'I',*record)+bytes(63*n*4)
+                old=inspect_trace(legacy)
+                if old['records'][0]['before']['config_112']!='0xb' or 'handler_context' in old['records'][0]['before']:
+                    raise RuntimeError('Legacy trace compatibility failed')
+            context=parsed['records'][0]
+            if (context['before']['context_check']!='matched' or context['before']['context_switch_state']!=1
+                    or context['after']['context_switch_state']!=4 or context['after']['global_parameter_state']!=1):
+                raise RuntimeError('ARM context observation was not decoded correctly')
+            results[suite]['legacy_v1_v2_and_context_v3_parsed'] = True
             results[suite]['arm_output_parsed_and_invalid_traces_rejected'] = True
     if args.upstream_source:
         upstream = args.upstream_source.resolve()
@@ -111,7 +136,7 @@ def main():
 #if !defined(CONFIG_750D) || !defined(EVF_STATE)
 #error "Capture trace hook requires the reviewed 750D EVF platform"
 #endif
-    uint32_t trace_token = self == EVF_STATE ? ml750d_trace_before(input, old_state) : 0;
+    uint32_t trace_token = self == EVF_STATE ? ml750d_trace_before(input, old_state, (uint32_t)x, (uint32_t)self) : 0;
 #endif
     int ans = StateTransition(self, x, input, z, t);
 #ifdef CONFIG_750D_CAPTURE_TRACE
@@ -146,7 +171,7 @@ def main():
                                    'default_off_has_no_trace_references':True,
                                    'upstream_source_modified':False,'pinned_revision':revision}
     print(json.dumps({'passed':True,'suites':results,'unguarded_adapter_rejected':True,
-                      'camera_image_built_or_run':False,'wire_version':2,'wire_bytes':7452},indent=2))
+                      'camera_image_built_or_run':False,'wire_version':3,'wire_bytes':12572},indent=2))
 
 if __name__ == '__main__':
     main()
