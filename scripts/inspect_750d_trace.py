@@ -5,33 +5,42 @@ import json
 from pathlib import Path
 import struct
 
-CAPACITY, HEADER_WORDS, RECORD_WORDS = 64, 7, 23
-SIZE = 4 * (HEADER_WORDS + CAPACITY * RECORD_WORDS)
+CAPACITY, HEADER_WORDS = 64, 7
+FORMATS = {1: (9,23), 2: (12,29)}
+SIZE = 4 * (HEADER_WORDS + CAPACITY * FORMATS[2][1])
 
 
 def inspect_trace(data):
-    if len(data) != SIZE:
+    if len(data) < 28:
+        raise ValueError('Expected one complete 750D trace object')
+    version=struct.unpack_from('<I',data)[0]
+    if version not in FORMATS:
+        raise ValueError('Unsupported trace version')
+    sample_words, record_words=FORMATS[version]
+    if len(data) != 4*(HEADER_WORDS+CAPACITY*record_words):
         raise ValueError('Expected one complete 750D trace object')
     version, state, reason, limit, count, active, serial = struct.unpack_from('<7I',data)
-    if (version != 1 or state != 3 or active != 0 or not 1 <= limit <= CAPACITY
+    if (state != 3 or active != 0 or not 1 <= limit <= CAPACITY
             or count > limit or reason not in range(1,6)
             or reason == 1 and count != limit):
         raise ValueError('Unsupported, active or inconsistent trace header')
     records, previous = [], 0
     for index in range(count):
-        words = struct.unpack_from('<23I',data,4*HEADER_WORDS+index*4*RECORD_WORDS)
+        words = struct.unpack_from('<'+str(record_words)+'I',data,4*HEADER_WORDS+index*4*record_words)
         token, event, old_state, new_state, result = words[:5]
         if not previous < token <= serial or event not in (3,4,5) or old_state not in (3,4,5,6):
             raise ValueError('Invalid event identity or non-monotonic trace token')
         previous = token
         samples = []
-        for values in (words[5:14],words[14:23]):
-            vd_before,candidate,a,b,c,flag,width,height,vd_after = values
+        for values in (words[5:5+sample_words],words[5+sample_words:5+2*sample_words]):
+            vd_before,candidate,a,b,c,flag,width,height,vd_after = values[:9]
             samples.append({'vd_before':vd_before,'vd_after':vd_after,
                             'counter_changed_during_sample':vd_before != vd_after,
                             'candidate':hex(candidate),'config_104':hex(a),
                             'config_112':hex(b),'config_116':hex(c),
                             'format_flag':flag,'width':width,'height':height})
+            if version == 2:
+                samples[-1].update(dict(zip(('raw_enabled','restricted','requested_tag'),values[9:12])))
         records.append({'token':token,'event':event,'old_state':old_state,
                         'new_state':new_state,'transition_result':hex(result),
                         'before':samples[0],'after':samples[1]})
@@ -40,11 +49,27 @@ def inspect_trace(data):
             'records':records,'completed_sensor_frame_inferred':False}
 
 
+def summarize_trace(report):
+    events=[r['event'] for r in report['records']]
+    samples=[r[phase] for r in report['records'] for phase in ('before','after')]
+    known=[s['raw_enabled'] for s in samples if 'raw_enabled' in s]
+    raw_line=(f"RAW enable flag set in {sum(bool(x) for x in known)}/{len(known)} snapshots."
+              if known else "RAW enable flag was not recorded in version 1.")
+    changed=sum(s['counter_changed_during_sample'] for s in samples)
+    return (f"Event journal v{report['version']}; transitions: {report['record_count']}; "
+            f"stopped: {report['stop_reason']}.\n"
+            f"Vertical timing: {events.count(3)}; parameter setup: {events.count(4)}; "
+            f"readout notices: {events.count(5)}.\n{raw_line}\n"
+            f"Counter changed within {changed}/{len(samples)} snapshots.\n"
+            "This journal does not establish a completed sensor frame.")
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('trace_object',type=Path)
+    parser.add_argument('--summary',action='store_true',help='Print a short plain-language report')
     args=parser.parse_args()
-    print(json.dumps(inspect_trace(args.trace_object.read_bytes()),indent=2))
+    report=inspect_trace(args.trace_object.read_bytes())
+    print(summarize_trace(report) if args.summary else json.dumps(report,indent=2))
 
 
 if __name__ == '__main__':

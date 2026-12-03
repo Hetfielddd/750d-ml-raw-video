@@ -31,4 +31,4 @@ Only after a usable source interval is established should a one-shot path copy a
 
 This note is a readiness decision, not a camera test package or an installation procedure. No camera module is claimed ready. The next research should resolve completion/address ownership or prepare the concrete observations needed to resolve it; expanding unrelated firmware coverage does not by itself advance the first-image acceptance condition. An ETA cannot be inferred from probe counts or code volume.
 
-An initial [primary event journal](750d-event-trace.md) now has ARM-tested collection/decoding and a compile-checked, default-off integration patch. It has no camera control/export integration or physical completion observation and is not a ready-to-run camera test package.
+The [primary event journal](750d-event-trace.md) now has primary task controls, a source menu, stopped-file export, a fully linked research core and PC tests through the actual patched hook and file flow. No loader or installation package was built. Camera execution, physical completion observation and the frame-ownership acceptance conditions remain open.

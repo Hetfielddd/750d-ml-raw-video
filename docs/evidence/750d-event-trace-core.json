@@ -1,0 +1,38 @@
+{
+  "passed": true,
+  "pinned_revision": "142472e95054d73640f50789ac0fd66325499d82",
+  "baseline_core_sha256": "39a6c8ea82a381f365c6da1aa18da57d199d0c2f75e24762e9dd6aacc24e5dbb",
+  "diagnostic_core_sha256": "6a1c0168a1e14aaee803492bf9d53eeaaf6753f355bf6cca8a391fa04eb2e341",
+  "control_core_sha256": "39a6c8ea82a381f365c6da1aa18da57d199d0c2f75e24762e9dd6aacc24e5dbb",
+  "full_core_relinked": true,
+  "new_unresolved_symbols": [],
+  "baseline_unresolved_symbols": [
+    "localeconv",
+    "memchr",
+    "strerror",
+    "strpbrk",
+    "strspn",
+    "strtof"
+  ],
+  "sizes_bytes": {
+    "control": {
+      "text": 209590,
+      "data": 35665,
+      "bss": 52480,
+      "total": 297735
+    },
+    "diagnostic": {
+      "text": 211960,
+      "data": 36161,
+      "bss": 59904,
+      "total": 308025
+    }
+  },
+  "raw_and_vsync_macros_remain_disabled": true,
+  "linked_observer_control_export_menu": true,
+  "upstream_source_modified": false,
+  "qemu_configured_baseline": true,
+  "camera_loader_or_install_package_built": false,
+  "camera_boot_or_execution": false,
+  "camera_raw_source_enabled": false
+}

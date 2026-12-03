@@ -6,11 +6,11 @@ static struct { uint32_t guard_a; struct ml750d_event_trace t; uint32_t guard_b;
 int test_run(void)
 {
     struct ml750d_event_trace *t = &box.t;
-    struct ml750d_trace_sample a = {1,0x5c62c000,10,11,12,29,1600,1062,1};
-    struct ml750d_trace_sample b = {2,0x5e000000,20,21,22,18,1600,636,3};
+    struct ml750d_trace_sample a = {1,0x5c62c000,10,11,12,29,1600,1062,1,1,1,17};
+    struct ml750d_trace_sample b = {2,0x5e000000,20,21,22,18,1600,636,3,1,1,0};
     uint32_t token, i;
-    CHECK(sizeof(*t) == 5916 && offsetof(struct ml750d_event_trace,records) == 28);
-    CHECK(sizeof(struct ml750d_trace_record) == 92);
+    CHECK(sizeof(*t) == 7452 && offsetof(struct ml750d_event_trace,records) == 28);
+    CHECK(sizeof(struct ml750d_trace_record) == 116);
     box.guard_a = 0x12345678; box.guard_b = 0x87654321;
     CHECK(ml750d_trace_enter(t,4,5,&a) == 0); /* off by default */
     CHECK(ml750d_trace_read(t) == 0);

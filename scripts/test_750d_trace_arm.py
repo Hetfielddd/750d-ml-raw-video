@@ -13,8 +13,11 @@ class PrimaryRAM:
         from unicorn import UC_HOOK_MEM_READ
         self.reads = []
         self.emulator = emulator
+        from unicorn.arm_const import UC_ARM_REG_CPSR
+        emulator.reg_write(UC_ARM_REG_CPSR,0x13)
+        emulator.mem_map(0x4000,4096,UC_PROT_READ | UC_PROT_WRITE)
         emulator.mem_map(0x6b000, 4096, UC_PROT_READ | UC_PROT_WRITE)
-        allowed = {0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418}
+        allowed = {0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x2af7c,0x2af80,0x2afa4}
         def read(uc, access, address, size, value, data):
             if address in allowed:
                 self.reads.append(address)
@@ -54,16 +57,16 @@ def main():
             nm = gcc.with_name('arm-none-eabi-nm.exe')
             for line in subprocess.check_output([str(nm),str(elf)],text=True).splitlines():
                 parts = line.split()
-                if len(parts)==3 and parts[2]=='trace':
-                    symbols['trace']=int(parts[0],16)
+                if len(parts)==3 and parts[2] in ('trace','trace_test_export'):
+                    symbols[parts[2]]=int(parts[0],16)
         results[suite] = execute(elf,test,symbols=symbols,io_bridge=bridge)
         if bridge:
-            snapshot = [0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x26bac]
+            snapshot = [0x26bac,0x26bec,0x6b3f8,0x6b400,0x6b404,0x6b410,0x6b414,0x6b418,0x2af7c,0x2af80,0x2afa4,0x26bac]
             if bridge.reads != snapshot * 2 + [0x26bec,0x6b414]:
                 raise RuntimeError('Unexpected primary-RAM sample reads, including disabled/filter controls')
             results[suite]['exact_two_snapshot_read_sequences_verified'] = True
             from inspect_750d_trace import inspect_trace
-            output = bytes(bridge.emulator.mem_read(symbols['trace'],5916))
+            output = bytes(bridge.emulator.mem_read(symbols['trace'],7452))
             parsed = inspect_trace(output)
             if (parsed['record_count'] != 1 or parsed['records'][0]['event'] != 4
                     or parsed['records'][0]['transition_result'] != '0x80000007'
@@ -79,6 +82,19 @@ def main():
                 else:
                     raise RuntimeError('Parser accepted an invalid or active trace')
             (build/'synthetic-primary-trace.bin').write_bytes(output)
+            exported = bytes(bridge.emulator.mem_read(symbols['trace_test_export'],7452))
+            if inspect_trace(exported) != parsed or any(exported[144:]):
+                raise RuntimeError('Actual ARM export changed committed records or leaked unused entries')
+            (build/'synthetic-exported-trace.bin').write_bytes(exported)
+            results[suite]['partial_error_reentry_export_and_irq_guards_verified'] = True
+            import struct
+            v2=list(struct.unpack_from('<29I',exported,28))
+            legacy_record=v2[:5]+v2[5:14]+v2[17:26]
+            legacy=struct.pack('<7I',1,3,1,1,1,0,1)+struct.pack('<23I',*legacy_record)+bytes(63*92)
+            old=inspect_trace(legacy)
+            if old['records'][0]['before']['config_112']!='0xb' or 'raw_enabled' in old['records'][0]['before']:
+                raise RuntimeError('Legacy version-1 trace compatibility failed')
+            results[suite]['legacy_v1_and_raw_context_v2_parsed'] = True
             results[suite]['arm_output_parsed_and_invalid_traces_rejected'] = True
     if args.upstream_source:
         upstream = args.upstream_source.resolve()
@@ -130,7 +146,7 @@ def main():
                                    'default_off_has_no_trace_references':True,
                                    'upstream_source_modified':False,'pinned_revision':revision}
     print(json.dumps({'passed':True,'suites':results,'unguarded_adapter_rejected':True,
-                      'camera_image_built_or_run':False},indent=2))
+                      'camera_image_built_or_run':False,'wire_version':2,'wire_bytes':7452},indent=2))
 
 if __name__ == '__main__':
     main()

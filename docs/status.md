@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Completed a PC diagnostic path: primary guarded controls, version-2 RAW-state observations, stopped-file export, Debug-menu source and full private core relink. Linked callback tests execute the actual patched hook with an explicit original-transition test double, preserve arguments/results and write independently decoded PC logs. Real camera FIO/boot/completion remain unvalidated; no installation package was built. [Diagnostic journal](750d-event-trace.md).
+
 - Added an original, default-off primary event journal and compile-checked ML hook patch for a future hardware diagnostic. ARM tests cover bounded before/after pairs and independent trace decoding. Individual patched state-object builds pass with the feature on/off. No camera image, installed module, physical RAW status observation or completed frame is claimed. [Diagnostic journal](750d-event-trace.md).
 
 - Corrected the unconditional HEAD2/event-5 interpretation: preserving adjacent native registrations places parameter event 4 in HEAD2 and readout event 5 in HEAD3. Three paired cases and six callback/request checks verify the routes, without establishing physical completion. [Paired timing](750d-evf-timing-pair.md). [First-frame readiness](first-frame-readiness.md) records the remaining image-source requirements.

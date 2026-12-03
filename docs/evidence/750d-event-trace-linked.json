@@ -1,0 +1,55 @@
+{
+  "passed": true,
+  "linked_core_sha256": "6a1c0168a1e14aaee803492bf9d53eeaaf6753f355bf6cca8a391fa04eb2e341",
+  "cases": [
+    {
+      "case": "preserve_existing",
+      "passed": true,
+      "saved_events": [
+        3,
+        4,
+        5
+      ],
+      "export_bytes": 7452,
+      "file_names": [
+        "EVF0002.BIN"
+      ],
+      "partial_prefix_kept": false,
+      "completed_sensor_frame_inferred": false,
+      "raw_enable_flag_observed": 0,
+      "native_monitored_canon_ram_writes": 0
+    },
+    {
+      "case": "partial_then_retry",
+      "passed": true,
+      "saved_events": [
+        3,
+        4,
+        5
+      ],
+      "export_bytes": 7452,
+      "file_names": [
+        "EVF0000.BIN",
+        "EVF0001.BIN"
+      ],
+      "partial_prefix_kept": true,
+      "completed_sensor_frame_inferred": false,
+      "raw_enable_flag_observed": 1,
+      "native_monitored_canon_ram_writes": 0
+    },
+    {
+      "case": "create_error",
+      "passed": true,
+      "files_created": 0
+    }
+  ],
+  "linked_core_callbacks_executed": true,
+  "patched_hook_arguments_return_and_pair_order_verified": true,
+  "original_transition_is_a_test_double": true,
+  "menu_init_only_registered_entries": true,
+  "host_services_are_explicit_test_doubles": true,
+  "pc_files_written": true,
+  "camera_fio_or_gui_validated": false,
+  "camera_boot_or_sensor_emulated": false,
+  "scalar_cpu_model": "Cortex-A9 for linked callbacks; not a DIGIC camera emulator"
+}

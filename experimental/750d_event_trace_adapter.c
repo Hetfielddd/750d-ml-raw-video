@@ -6,6 +6,22 @@
 #endif
 #include "750d_event_trace.h"
 static struct ml750d_event_trace trace;
+static unsigned exporting;
+/* Primary core only. A memory clobber prevents motion of journal accesses
+ * across the bounded critical section. No file operation runs inside it. */
+static uint32_t lock(void)
+{
+    uint32_t flags;
+    __asm__ volatile("mrs %0, cpsr\ncpsid if" : "=r"(flags) : : "memory");
+    return flags;
+}
+static void unlock(uint32_t flags)
+{
+    uint32_t now;
+    flags &= 0xc0;
+    __asm__ volatile("mrs %0, cpsr\nbic %0, %0, #0xc0\norr %0, %0, %1\nmsr cpsr_c, %0"
+                     : "=&r"(now) : "r"(flags) : "memory");
+}
 static uint32_t load(uint32_t address) { return *(volatile const uint32_t *)(uintptr_t)address; }
 static struct ml750d_trace_sample sample(void)
 {
@@ -18,24 +34,97 @@ static struct ml750d_trace_sample sample(void)
     s.format_flag = load(0x6b410);
     s.width = load(0x6b414);
     s.height = load(0x6b418);
+    s.raw_enabled = load(0x2af7c);
+    s.restricted = load(0x2af80);
+    s.requested_tag = load(0x2afa4);
     s.vd_after = load(0x26bac);
     return s;
 }
-int ml750d_trace_request(unsigned limit) { return ml750d_trace_arm(&trace, limit); }
+int ml750d_trace_request(unsigned limit)
+{
+    uint32_t flags=lock();
+    int result=exporting ? -1 : ml750d_trace_arm(&trace,limit);
+    unlock(flags);
+    return result;
+}
 uint32_t ml750d_trace_before(unsigned input, unsigned old_state)
 {
     struct ml750d_trace_sample s;
-    if ((trace.state != ML750D_TRACE_ARMED && trace.state != ML750D_TRACE_RUNNING) ||
-        input < 3 || input > 5 || old_state < 3 || old_state > 6) return 0;
-    s = sample();
-    return ml750d_trace_enter(&trace, input, old_state, &s);
+    uint32_t flags=lock(), token=0;
+    if (!exporting && (trace.state == ML750D_TRACE_ARMED || trace.state == ML750D_TRACE_RUNNING) &&
+        input >= 3 && input <= 5 && old_state >= 3 && old_state <= 6) {
+        s=sample();
+        token=ml750d_trace_enter(&trace,input,old_state,&s);
+    }
+    unlock(flags);
+    return token;
 }
 void ml750d_trace_after(uint32_t token, unsigned new_state, uint32_t result)
 {
     struct ml750d_trace_sample s;
+    uint32_t flags;
     if (!token) return;
-    s = sample();
-    ml750d_trace_leave(&trace, token, new_state, result, &s);
+    flags=lock();
+    s=sample();
+    ml750d_trace_leave(&trace,token,new_state,result,&s);
+    unlock(flags);
 }
+/* This legacy raw-pointer accessor still requires caller serialization.
+ * Use get_status/export for task/menu access across the EVF writer. */
 const struct ml750d_event_trace *ml750d_trace_result(void) { return ml750d_trace_read(&trace); }
-void ml750d_trace_cancel(void) { ml750d_trace_stop(&trace); }
+void ml750d_trace_cancel(void)
+{
+    uint32_t flags=lock();
+    if (!exporting) ml750d_trace_stop(&trace);
+    unlock(flags);
+}
+void ml750d_trace_get_status(struct ml750d_trace_status *s)
+{
+    uint32_t flags;
+    if (!s) return;
+    flags=lock();
+    *s=(struct ml750d_trace_status){trace.state,trace.reason,trace.count,trace.limit,
+                                   trace.active,exporting};
+    unlock(flags);
+}
+static int emit(const struct ml750d_trace_writer *io, const void *p,
+                unsigned size, uint32_t *written)
+{
+    const unsigned char *bytes=p;
+    while (size) {
+        int n=io->write(io->ctx,bytes,size);
+        if (n <= 0 || (unsigned)n > size) return ML750D_TRACE_EXPORT_IO;
+        bytes+=n; size-=(unsigned)n; *written+=(unsigned)n;
+    }
+    return 0;
+}
+int ml750d_trace_export(const struct ml750d_trace_writer *io, uint32_t *written)
+{
+    static const unsigned char zeros[64]={0};
+    uint32_t flags, total=0;
+    unsigned tail;
+    int result;
+    if (written) *written=0;
+    if (!io || !io->write || !written) return ML750D_TRACE_EXPORT_INVALID;
+    flags=lock();
+    if ((flags & 0x80) || ((flags & 0x1f)!=0x13 && (flags & 0x1f)!=0x1f) || load(0x44f8)) {
+        unlock(flags); return ML750D_TRACE_EXPORT_CONTEXT;
+    }
+    if (exporting || !ml750d_trace_read(&trace)) {
+        unlock(flags); return ML750D_TRACE_EXPORT_BUSY;
+    }
+    exporting=1;
+    unlock(flags);
+    result=emit(io,&trace,(unsigned)offsetof(struct ml750d_event_trace,records)+trace.count*(unsigned)sizeof(struct ml750d_trace_record),&total);
+    tail=(ML750D_TRACE_CAPACITY-trace.count)*(unsigned)sizeof(struct ml750d_trace_record);
+    while (!result && tail) {
+        unsigned part=tail > sizeof(zeros) ? sizeof(zeros) : tail;
+        result=emit(io,zeros,part,&total);
+        tail-=part;
+    }
+    flags=lock();
+    exporting=0;
+    unlock(flags);
+    *written=total;
+    return result;
+}
