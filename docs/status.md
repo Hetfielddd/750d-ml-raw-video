@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Checked the previously omitted two-buffer RAW-dump mode as a possible first-image shortcut. Its 14-bit count matches the setup allocation request; the 16-bit count exceeds it by 62,608 bytes, and zero-source controls reach the file-helper boundary. No image production or safe capture interval was established; direct use is not enabled. [Cached dump review](750d-cached-dump.md).
+
 - Derived EVF mode gates from the original initialized-history-selected mode for all four movie scenarios. Native context/global writes and the pool-admission prefix now distinguish the handler's switching state from a separate global parameter flag; no completion signal is inferred. [EVF owner fields](750d-evf-owner-flags.md).
 
 - Traced native primary-pool search, retirement/reuse and EVF branch admission. Exhausted supplied pools can return zero while the secondary ring still advances; separate native publication retains that distinction. This rules out matching ring steps to successful primary selections as a frame-ownership shortcut. Camera completion and a stable image source remain unverified. [Primary pool](750d-primary-pool.md).

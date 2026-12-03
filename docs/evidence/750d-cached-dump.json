@@ -1,0 +1,61 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "native_allocation_requests": 2,
+  "requested_bytes_per_buffer": 438256,
+  "allocation_pointer_output_supplied": true,
+  "cases": [
+    {
+      "requested_depth": 14,
+      "native_selected_depth": 14,
+      "dump_bytes_per_buffer": 438256,
+      "exceeds_each_allocation_request_by": 0,
+      "zero_second_source_reaches_file_helper": false,
+      "passed": true
+    },
+    {
+      "requested_depth": 14,
+      "native_selected_depth": 14,
+      "dump_bytes_per_buffer": 438256,
+      "exceeds_each_allocation_request_by": 0,
+      "zero_second_source_reaches_file_helper": true,
+      "passed": true
+    },
+    {
+      "requested_depth": 16,
+      "native_selected_depth": 16,
+      "dump_bytes_per_buffer": 500864,
+      "exceeds_each_allocation_request_by": 62608,
+      "zero_second_source_reaches_file_helper": false,
+      "passed": true
+    },
+    {
+      "requested_depth": 16,
+      "native_selected_depth": 16,
+      "dump_bytes_per_buffer": 500864,
+      "exceeds_each_allocation_request_by": 62608,
+      "zero_second_source_reaches_file_helper": true,
+      "passed": true
+    },
+    {
+      "requested_depth": 17,
+      "native_selected_depth": 14,
+      "dump_bytes_per_buffer": 438256,
+      "exceeds_each_allocation_request_by": 0,
+      "zero_second_source_reaches_file_helper": false,
+      "passed": true
+    },
+    {
+      "requested_depth": 17,
+      "native_selected_depth": 14,
+      "dump_bytes_per_buffer": 438256,
+      "exceeds_each_allocation_request_by": 0,
+      "zero_second_source_reaches_file_helper": true,
+      "passed": true
+    }
+  ],
+  "allocator_formatter_or_file_calls_executed": false,
+  "pixel_or_physical_memory_mapped": false,
+  "camera_binding_enabled": false,
+  "limits": "Separate original allocation-request and mode-16 dump slices. Supplied current mode, state, message and allocation-output marker. Allocation capacity/rounding, real image production, synchronization, frame lifetime, cache, file writing and camera execution unvalidated. Size comparison is against the requested allocation, not a measured heap block."
+}

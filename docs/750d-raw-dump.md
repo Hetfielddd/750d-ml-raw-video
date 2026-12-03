@@ -89,6 +89,8 @@ Height is at the following two-byte offset. An argument exactly equal to 16 sele
 
 Modes 8, 9, 11 and 15, and out-of-range mode 17, reach the actual zero-return epilogue without a file-writing request in the tested slices. Mode 16 has a separate two-cached-buffer path and remains outside this probe. The supplied RAW-state offset 16 is zero, which skips another optional cached-buffer dump before the property request.
 
+The later [cached-buffer experiment](750d-cached-dump.md) separately executes mode-16 count/source decisions and its setup's allocation-request slices. Its 16-bit byte count exceeds the corresponding requested allocation; it still supplies no completed-image or buffer-freeze evidence. The original replay and report above remain unchanged.
+
 ## What the request does and does not qualify
 
 At the final boundary `0xFE308F9C`, the ordinary path passes a filename-buffer address, the source from `0x26BEC` and the computed byte count. Static review of that helper identifies source `0xFE443E86` as its file-write call, matching the checked 750D ML stub `_FIO_WriteFile`; the helper also contains file creation, close and error handling. None of these filesystem operations executes in the new probe.
