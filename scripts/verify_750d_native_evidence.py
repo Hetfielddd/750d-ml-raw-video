@@ -373,6 +373,33 @@ def main():
         report['selector_history'] = {'evidence_matches': True,
                                      'both_record_length_and_hash_rejections': True,
                                      'unsupported_replay_modes_rejected': True}
+        owner_flags_args=dict(property_record=properties, alternate_geometry=True,
+                              publish_history=True, movie_property=True, select_movie_row=True,
+                              selector_history=True, initialize_mode_rows=True, evf_owner_flags=True)
+        changed_properties=bytearray(properties)
+        changed_properties[0]^=1
+        changed_code=bytearray(data)
+        changed_code[0]^=1
+        for invalid_code,invalid_properties in ((b'',properties),(bytes(changed_code),properties),
+                                                 (data,b''),(data,bytes(changed_properties))):
+            try:
+                geometry_source_probe(invalid_code,**{**owner_flags_args,'property_record':invalid_properties})
+            except ValueError:
+                pass
+            else:
+                raise RuntimeError('EVF owner flags accepted an unidentified input')
+        for unsupported in ({'initialize_mode_rows':False},{'selected_writer':True}):
+            try:
+                geometry_source_probe(data,**{**owner_flags_args,**unsupported})
+            except ValueError:
+                pass
+            else:
+                raise RuntimeError('EVF owner flags accepted an unsupported replay mode')
+        expected_owner_flags=json.loads((root/'docs/evidence/750d-evf-owner-flags.json').read_text(encoding='utf-8'))
+        if geometry_source_probe(data,**owner_flags_args) != expected_owner_flags:
+            raise RuntimeError('Native EVF owner flags differ from saved evidence')
+        report['evf_owner_flags']={'evidence_matches':True,'both_record_length_and_hash_rejections':True,
+                                   'unsupported_replay_modes_rejected':True}
         expected_mode_rows = json.loads((root / 'docs/evidence/750d-mode-row-initialization.json').read_text(encoding='utf-8'))
         if geometry_source_probe(data, property_record=properties, alternate_geometry=True,
                                  publish_history=True, movie_property=True, select_movie_row=True,

@@ -39,7 +39,7 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
           movie_property=False, select_movie_row=False, writer_geometry=False,
           writer_dispatch=False, selector_history=False, initialize_mode_rows=False,
           selected_writer=False, selected_address_fields=False, selected_parameter_copy=False,
-          publisher_address_fields=False):
+          publisher_address_fields=False, evf_owner_flags=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     if property_record is not None and (len(property_record) != 0x15b6b0
@@ -69,6 +69,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         raise ValueError('Selected parameter copy requires selected address-field controls')
     if publisher_address_fields and not selected_parameter_copy:
         raise ValueError('Publisher address fields require selected parameter copy')
+    if evf_owner_flags and (not initialize_mode_rows or selected_writer):
+        raise ValueError('EVF owner flags require initialized mode rows without selected-writer replay')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
                          UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                          UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -298,6 +300,12 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        (0xfe1c6a40, 0xfe1c6a5c), (0xfe2489c0, 0xfe248b34))
         if initialize_mode_rows:
             ranges += ((0xfe0d3dd8, 0xfe0d3de4), (0xfe0d3de8, 0xfe0d3f60))
+        if evf_owner_flags:
+            ranges += ((0xfe2b9d6c, 0xfe2b9d7e), (0xfe30abd8, 0xfe30abe4),
+                       (0xfe1c6a96, 0xfe1c6b44), (0xfe2b8838, 0xfe2b8842),
+                       (0xfe2b90c8, 0xfe2b90d0), (0xfe2b9528, 0xfe2b952c),
+                       (0xfe2b9054, 0xfe2b9080), (0xfe2b8cd4, 0xfe2b8cd8),
+                       (0xfe2b911a, 0xfe2b9132))
         reached, errors, field_reads, property_requests = [], [], [], []
         selection_reads, lut_reads = [], []
         history_reads = set()
@@ -317,8 +325,13 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
         initialized_row_bytes = set()
         initialized_table_inputs = []
         selected_row_callback_bytes = set()
+        setting_evf_flags = False
+        evf_flag_writes, evf_flag_calls, evf_mode_reads = [], [], []
 
         def code_guard(emulator, address, size, _):
+            if setting_evf_flags and address in (0xfe30abd8, 0xfe30abdc, 0xfe30abe0,
+                                                0xfe1c6a96, 0xfe1c6ad0, 0xfe1c6b0a):
+                evf_flag_calls.append(hex(address))
             if initialize_mode_rows and address == 0xfe49e0fc:
                 initialized_table_inputs.append(words(emulator.reg_read(UC_ARM_REG_R1), 3))
             if binding_history and address in (
@@ -340,6 +353,8 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def read_guard(emulator, _access, address, size, _value, _):
+            if setting_evf_flags and address == 0x2725c and size == 4:
+                evf_mode_reads.append(words(address,1)[0])
             if binding_history and context <= address < context + 4144:
                 bound_history_reads.append([address - context, size])
             if publish_history and context <= address < context + 4144:
@@ -358,6 +373,10 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                 emulator.emu_stop()
 
         def write_guard(emulator, _access, address, size, _value, _):
+            if setting_evf_flags and size == 4 and (address-0x10c000 in (52,56,80,84,88)
+                                                   or address == 0x26b94+52):
+                evf_flag_writes.append([hex(address),_value])
+                return
             if publisher_address_fields and configuring_writer and size == 4 and address in (
                     0x10c904, 0x10c944):
                 return
@@ -786,6 +805,78 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                     'selected_row_word_44_after_callbacks': words(context + 48, 1)[0],
                     'native_hist_table_selector_input_prefixes': initialized_table_inputs,
                     'selected_row_first_word_after_movie_properties': words(context + 4, 1)[0]}
+        if evf_owner_flags:
+            # Preserve the original-property/history-selected registration.
+            # Only the ancillary EVF storage is supplied, not its flag outputs.
+            saved_cpu=uc.context_save()
+            saved_registration=words(0x27258,3)
+            saved_geometry=bytes(uc.mem_read(published,0x130))
+            # Handler context and global registration block are distinct.
+            # The native task constructor allocates a 200-byte context; the
+            # state-object pointer is separately published at global +0.
+            owner,global_owner=0x10c000,0x26b94
+            for offset in (52,56,80,84,88): put(owner+offset,0xdbdbdbdb)
+            put(global_owner+52,0xdbdbdbdb)
+            put(global_owner+104,0)  # Exclude the unrelated VD error/shutdown branch.
+            setting_evf_flags=True
+            uc.reg_write(UC_ARM_REG_SP,stack)
+            uc.reg_write(UC_ARM_REG_LR,stop|1)
+            uc.reg_write(UC_ARM_REG_R4,owner)
+            run(0xfe2b9d6c,0xfe2b9d7e)
+            flags=words(owner+80,3)
+            if flags != [1,0,1]:
+                raise RuntimeError(f'Unexpected native EVF mode flags: {flags}')
+            run(0xfe2b8838,0xfe2b8842)  # Native literal/global + zero setup.
+            if words(owner+52,1) != [0xdbdbdbdb] or words(global_owner+52,1) != [0]:
+                raise RuntimeError('Global initialization was confused with handler-context state')
+            lifecycle=[[words(owner+52,1)[0],words(global_owner+52,1)[0]]]
+            admission_points=[]
+            def check_pool_admission():
+                run(0xfe2b911a,0xfe2ceec0)
+                if uc.reg_read(UC_ARM_REG_R0) != 2:
+                    raise RuntimeError('Native mode/context flags did not select pool-2 retirement')
+                admission_points.append([words(owner+52,1)[0],words(global_owner+52,1)[0]])
+            run(0xfe2b8cd4,0xfe2b8cd8)  # Separate native context setter: MOV 1; STR.
+            lifecycle.append([words(owner+52,1)[0],words(global_owner+52,1)[0]])
+            check_pool_admission()
+            run(0xfe2b9054,0xfe3ce0fc)
+            if uc.reg_read(UC_ARM_REG_LR)&~1 != 0xfe2b9066:
+                raise RuntimeError('Unexpected VD flag logger continuation')
+            run(0xfe2b9066,0xfe2b9080)
+            lifecycle.append([words(owner+52,1)[0],words(global_owner+52,1)[0]])
+            check_pool_admission()
+            run(0xfe2b90c8,0xfe2b90d0)  # Native R10=1; stop before history call.
+            run(0xfe2b9528,0xfe2b952c)  # Separate tail, configuration call omitted.
+            lifecycle.append([words(owner+52,1)[0],words(global_owner+52,1)[0]])
+            check_pool_admission()
+            run(0xfe2b9054,0xfe2b9080)
+            lifecycle.append([words(owner+52,1)[0],words(global_owner+52,1)[0]])
+            expected_writes=[[hex(owner+80),1],[hex(owner+84),0],[hex(owner+88),1],
+                             [hex(global_owner+52),0],[hex(owner+52),1],[hex(owner+52),4],
+                             [hex(owner+56),1],[hex(global_owner+52),1]]
+            if (lifecycle != [[0xdbdbdbdb,0],[1,0],[4,0],[4,1],[4,1]] or evf_flag_writes != expected_writes
+                    or words(0x27258,3) != saved_registration
+                    or bytes(uc.mem_read(published,0x130)) != saved_geometry):
+                raise RuntimeError('EVF flags changed registration/geometry or lifecycle order')
+            expected_calls=['0xfe30abd8','0xfe1c6a96','0xfe30abdc','0xfe1c6ad0',
+                            '0xfe30abe0','0xfe1c6b0a']
+            if evf_flag_calls != expected_calls or evf_mode_reads != [saved_registration[1]]*3:
+                raise RuntimeError('EVF flags did not use original mode getters')
+            results[-1]['native_evf_owner_flags']={
+                'selected_mode_index':saved_registration[1],
+                'handler_context_fixture':hex(owner),'global_block':hex(global_owner),
+                'native_context_80_84_88':flags,
+                'context52_global52_after_init_start_vd_param_vd':lifecycle,
+                'pool2_retirement_admission_context52_global52':admission_points,
+                'admission_stopped_before': '0xfe2ceec0',
+                'native_flag_writes':evf_flag_writes,'native_calls':evf_flag_calls,
+                'native_mode_index_reads':evf_mode_reads,
+                'mode_or_flag_outputs_supplied_directly':False,
+                'parameter_configuration_call_executed':False,
+                'full_evf_handlers_executed':False,
+                'earlier_registration_and_geometry_preserved':True}
+            setting_evf_flags=False
+            uc.context_restore(saved_cpu)
         if writer_geometry or selected_writer:
             # Either the old conditional mode-3 fixture or the method selected
             # by initialized history. Live activation remains outside the replay.
@@ -1240,6 +1331,11 @@ def probe(data, *, property_record=None, alternate_geometry=False, publish_histo
                        'upstream_pool_ring_inputs_supplied': True,
                        'final_configuration_address_fields_supplied_directly': False,
                        'native_pool_allocator_executed': False})
+    if evf_owner_flags:
+        report.update({'native_evf_owner_flags_from_initialized_history_executed':True,
+                       'evf_owner_flag_outputs_supplied_by_host':False,
+                       'evf_handler_slices_only':True,
+                       'physical_frame_completion_or_lifetime_validated':False})
     return report
 
 
@@ -1259,6 +1355,7 @@ def main():
     parser.add_argument('--selected-address-fields', action='store_true')
     parser.add_argument('--selected-parameter-copy', action='store_true')
     parser.add_argument('--publisher-address-fields', action='store_true')
+    parser.add_argument('--evf-owner-flags', action='store_true')
     args = parser.parse_args()
     properties = args.property_record.read_bytes() if args.property_record else None
     print(json.dumps(probe(args.main_record.read_bytes(), property_record=properties,
@@ -1273,7 +1370,8 @@ def main():
                            selected_writer=args.selected_writer,
                            selected_address_fields=args.selected_address_fields,
                            selected_parameter_copy=args.selected_parameter_copy,
-                           publisher_address_fields=args.publisher_address_fields), indent=2))
+                           publisher_address_fields=args.publisher_address_fields,
+                           evf_owner_flags=args.evf_owner_flags), indent=2))
 
 
 if __name__ == '__main__':
