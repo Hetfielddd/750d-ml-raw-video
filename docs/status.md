@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Added an original, default-off primary event journal and compile-checked ML hook patch for a future hardware diagnostic. ARM tests cover bounded before/after pairs and independent trace decoding. Individual patched state-object builds pass with the feature on/off. No camera image, installed module, physical RAW status observation or completed frame is claimed. [Diagnostic journal](750d-event-trace.md).
+
 - Corrected the unconditional HEAD2/event-5 interpretation: preserving adjacent native registrations places parameter event 4 in HEAD2 and readout event 5 in HEAD3. Three paired cases and six callback/request checks verify the routes, without establishing physical completion. [Paired timing](750d-evf-timing-pair.md). [First-frame readiness](first-frame-readiness.md) records the remaining image-source requirements.
 
 - Executed 48 actual EVF ring-caller/publication controls: getter-only publishes the current slot, while advance-before-get publishes the next slot and saves the previous pointer separately. The surrounding routine is labelled `evfSetParamInterrupt`, distinct from readout-done. Branch/event admission and frame ownership remain open. [EVF ring packet](750d-evf-ring-packet.md).

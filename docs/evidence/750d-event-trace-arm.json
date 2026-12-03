@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "suites": {
+    "core": {
+      "passed": true,
+      "target": "ARMv7-R Thumb, Cortex-R4 compiler target",
+      "emulator_cpu": "Cortex-R5 (Unicorn)",
+      "elf_sha256": "28deb83e00bf01ce7b45f1b45e8c26b109fb99d182deee8a4f8caf7d0fe7a5c8",
+      "hardware_validated": false
+    },
+    "adapter": {
+      "passed": true,
+      "target": "ARMv7-R Thumb, Cortex-R4 compiler target",
+      "emulator_cpu": "Cortex-R5 (Unicorn)",
+      "elf_sha256": "c96dd237cf8620f3e85937e64a7d8f11071b79040083768e10d02714b0b63672",
+      "hardware_validated": false,
+      "exact_two_snapshot_read_sequences_verified": true,
+      "arm_output_parsed_and_invalid_traces_rejected": true
+    },
+    "upstream_hook": {
+      "patch_applies": true,
+      "on_and_off_objects_compiled": true,
+      "default_off_has_no_trace_references": true,
+      "upstream_source_modified": false,
+      "pinned_revision": "142472e95054d73640f50789ac0fd66325499d82"
+    }
+  },
+  "unguarded_adapter_rejected": true,
+  "camera_image_built_or_run": false
+}

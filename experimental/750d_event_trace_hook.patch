@@ -1,0 +1,17 @@
+--- a/src/state-object.c
++++ b/src/state-object.c
+@@ -16,0 +17,3 @@
++#ifdef CONFIG_750D_CAPTURE_TRACE
++#include "750d_event_trace.h"
++#endif
+@@ -200,0 +204,6 @@
++#ifdef CONFIG_750D_CAPTURE_TRACE
++#if !defined(CONFIG_750D) || !defined(EVF_STATE)
++#error "Capture trace hook requires the reviewed 750D EVF platform"
++#endif
++    uint32_t trace_token = self == EVF_STATE ? ml750d_trace_before(input, old_state) : 0;
++#endif
+@@ -201,0 +211,3 @@
++#ifdef CONFIG_750D_CAPTURE_TRACE
++    if (trace_token) ml750d_trace_after(trace_token, self->current_state, (uint32_t)ans);
++#endif
