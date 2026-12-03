@@ -78,6 +78,8 @@ These are tests of our diagnostic software. They do not execute a real Canon sta
 
 Saved results: [ARM collector/export](evidence/750d-event-trace-arm.json), [complete core link](evidence/750d-event-trace-core.json), [linked callback/file flow](evidence/750d-event-trace-linked.json). Existing native firmware evidence remains unchanged.
 
+A separate [non-QEMU review build](750d-native-diagnostic-review.md) now recompiles every core object with a restricted diagnostic profile and tests the same journal callbacks. It has its own control/build evidence, zero undefined symbols and firmware-data preflight. It is still a private core ELF, with loader and full boot review outstanding. The QEMU-configured evidence above is retained as a separate PC test variant.
+
 ## Remaining camera boundary
 
 Runtime identity/address validation, a real-camera build and loader review, actual task/filesystem behavior and an explicitly authorized test procedure remain outstanding. Most importantly, event/address observations must be correlated with actual RAW transfer completion and a stable source interval. The diagnostic cannot close that gap by itself. The [first-frame readiness conditions](first-frame-readiness.md) and disabled Canon capture source remain in force.

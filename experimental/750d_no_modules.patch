@@ -1,0 +1,10 @@
+--- a/src/raw.c
++++ b/src/raw.c
+@@ -1445,0 +1446 @@
++#ifdef CONFIG_MODULES
+@@ -1447,0 +1449 @@
++#endif
+@@ -2555,0 +2558 @@
++#ifdef CONFIG_MODULES
+@@ -2556,0 +2560 @@
++#endif

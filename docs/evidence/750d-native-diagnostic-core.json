@@ -1,0 +1,85 @@
+{
+  "passed": true,
+  "pinned_revision": "142472e95054d73640f50789ac0fd66325499d82",
+  "non_qemu_core_recompiled": true,
+  "recompiled_upstream_objects": 88,
+  "reused_core_objects": 0,
+  "disabled_macros": [
+    "CONFIG_AUTOBACKUP_ROM",
+    "CONFIG_DUMPER_BOOTFLAG",
+    "CONFIG_EVF_STATE_SYNC",
+    "CONFIG_MODULES",
+    "CONFIG_QEMU",
+    "CONFIG_RAW_LIVEVIEW",
+    "CONFIG_TCC"
+  ],
+  "state_object_hooks_enabled": true,
+  "libraries_sha256": {
+    "dietlibc.a": "9a767a3f19519f995ea56125c96430eb20ce13be6e7f89cfdaa5bbfff99c3b3c",
+    "newlib-libc.a": "b28cae05ea209c4c7b5239f63314ffd8e03d6366f23767e5482a9e6b7b2a714a",
+    "newlib-libm.a": "b7a54d1594bb9202e0c4457887dcc01216c87d51134d6da7d93ac371ef71506d",
+    "gcc-libgcc.a": "af3cd87208c2bda98db9de3b3e03448f3ef76677f353fae446f4d90e3dbee782"
+  },
+  "undefined_symbols": [],
+  "omitted_module_only_force_requests": [
+    "localeconv",
+    "memchr",
+    "strerror",
+    "strpbrk",
+    "strspn",
+    "strtof"
+  ],
+  "new_unresolved_symbols": [],
+  "sizes_bytes": {
+    "control": {
+      "text": 177628,
+      "data": 29185,
+      "bss": 40448,
+      "total": 247261
+    },
+    "diagnostic": {
+      "text": 180201,
+      "data": 29673,
+      "bss": 52992,
+      "total": 262866
+    }
+  },
+  "core_memory_layout": {
+    "control": {
+      "start": "0x1cc400",
+      "bss_end": "0x208a00",
+      "reserved_span_bytes": 247296
+    },
+    "diagnostic": {
+      "start": "0x1cc400",
+      "bss_end": "0x20c700",
+      "reserved_span_bytes": 262912
+    }
+  },
+  "private_module_callback_calls_guarded": 2,
+  "saved_config_support_retained": true,
+  "fatal_warnings_retained": true,
+  "module_callback_guard_on_off_verified": true,
+  "firmware_signature": {
+    "checked": true,
+    "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+    "source_start": "0xfe0a0000",
+    "source_words": 65536,
+    "source_bytes": 262144,
+    "computed": "0xf005931a",
+    "expected": "0xf005931a",
+    "changed_word_mismatch_test_passed": true,
+    "firmware_user_memory_start": "0x1cc400",
+    "core_start_matches_firmware_record": true,
+    "original_header_scalar_check_executed": true,
+    "loader_or_firmware_code_executed": false
+  },
+  "core_sha256": {
+    "control": "44cce40f314d4dfe8cc7399b8ec5e63751c588f6652737e4ce181bef45f143db",
+    "diagnostic": "8c9c07b18e1f6c6185b8468ee9c6ac1f5300630d885f2320caf57ad6684c7831"
+  },
+  "upstream_tracked_sources_modified": false,
+  "loader_or_install_package_built": false,
+  "camera_or_sd_accessed": false,
+  "camera_boot_or_raw_frame_validated": false
+}

@@ -40,6 +40,8 @@ Adapt these paths to your machine:
 
 Output: `magiclantern/platform/750D.110/build-pc-full/autoexec`, an ELF file.
 
+For the separately recompiled **non-QEMU diagnostic core**, see [native diagnostic review](750d-native-diagnostic-review.md). That workflow does not produce a loader or installation package and does not reuse QEMU-configured core objects.
+
 Exclude the generated build directory inside the submodule before staging any submodule changes. Use a fresh build directory or clean build when changing CONFIG options; upstream does not track those options as build dependencies.
 
 ## Compile-only RAW backend probe

@@ -40,3 +40,5 @@ This note is a readiness decision, not a camera test package or an installation 
 The [primary event journal](750d-event-trace.md) now has primary task controls, a source menu, stopped-file export, a fully linked research core and PC tests through the actual patched hook and file flow. No loader or installation package was built. Camera execution, physical completion observation and the frame-ownership acceptance conditions remain open.
 
 Its version-3 source now records context/publication identity and guarded context switching/mode fields alongside the distinct global parameter flag. This makes the software selection conditions observable in a future diagnostic, with rejected context reads marked unavailable. The arithmetic pointer filter and link checks are not a completed hardware review, MPU validation or authorization to run it on the camera.
+
+The [non-QEMU diagnostic core](750d-native-diagnostic-review.md) now builds separately from freshly compiled objects and passes firmware-data preflight plus PC callback tests. A loader/install package, boot handoff, complete startup and live observation remain outstanding; this does not close real-frame readiness.

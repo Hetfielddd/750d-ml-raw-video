@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Built separate non-QEMU control/diagnostic cores from 88 freshly compiled upstream objects, with modules/TCC and automatic ROM backup disabled. Both link without undefined symbols; original-header firmware-signature checks and linked observer/file-flow tests pass on the PC. No loader/install package or camera boot was performed. [Native diagnostic review](750d-native-diagnostic-review.md).
+
 - Extended the source diagnostic journal to version 3: original handler-context identity, Canon publication, separate global parameter flag, mode index and guarded context switching/mode observations. ARM and full linked-core tests cover rejection/change/reentry cases, with no camera execution or RAW-source enablement. [Diagnostic journal](750d-event-trace.md).
 
 - Checked the previously omitted two-buffer RAW-dump mode as a possible first-image shortcut. Its 14-bit count matches the setup allocation request; the 16-bit count exceeds it by 62,608 bytes, and zero-source controls reach the file-helper boundary. No image production or safe capture interval was established; direct use is not enabled. [Cached dump review](750d-cached-dump.md).
