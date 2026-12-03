@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Executed 48 actual EVF ring-caller/publication controls: getter-only publishes the current slot, while advance-before-get publishes the next slot and saves the previous pointer separately. The surrounding routine is labelled `evfSetParamInterrupt`, distinct from readout-done. Branch/event admission and frame ownership remain open. [EVF ring packet](750d-evf-ring-packet.md).
+
 - Executed complete secondary-ring initialization through the actual resource getter, then 24 native getter/advance pairs. Native code fills four slots, but preserves the supplied read index. Advancement ignores the four slot bookkeeping words even when nonzero, so rotation alone cannot establish buffer availability or frame completion. Resource storage remains supplied. [Secondary ring](750d-secondary-ring.md).
 
 - Removed direct configuration-address assignments in eight new controls: native pool-index-3 and separate ring getters feed EVF packet stores, the actual publisher, selected writer propagation and shared parameter copy. Original geometry is preserved. Pool/ring entries remain supplied fixtures; their allocation, live frame identity and reuse/cache ownership remain open. [Pool/ring address publication](750d-selected-writer.md#native-poolring-addresses-through-evf-publication).

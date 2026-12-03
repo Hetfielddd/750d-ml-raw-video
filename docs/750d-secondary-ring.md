@@ -39,3 +39,5 @@ python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.b
 [Derived evidence](evidence/750d-secondary-ring.json) records four complete initializations and 24 getter/advance pairs. The aggregate verifier discovers the new probe, compares exact output and rejects wrong-length or wrong-hash inputs before Unicorn import. Code is read/execute, explicit state is read/write, physical reads are rejected and executable/write guards constrain each stage to 512 instructions / 0.5 seconds. Cortex-A9 executes the bounded scalar code, not a complete camera emulator.
 
 Resource allocation and real address provisioning, the initial read-index reset, slot-bit ownership and the actual advancement caller remain open. This standalone experiment does not silently replace upstream state in earlier saved publication reports. Camera bindings remain disabled; milestones 4 and 5 remain partial.
+
+The optional [EVF caller/packet replay](750d-evf-ring-packet.md) now compares the actual getter-only and advance-before-get callers and publishes their outputs. Earlier branch admission and physical completion remain outside that experiment.

@@ -13,7 +13,7 @@ import struct
 from decrypt_750d_fir import MAIN_SHA256
 
 
-def probe(data):
+def probe(data, *, evf_packet=False):
     if len(data) != 0xcfb688 or hashlib.sha256(data).hexdigest() != MAIN_SHA256:
         raise ValueError('Expected the identified 750D 1.1.0 main-code record')
     from unicorn import (Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE,
@@ -33,6 +33,8 @@ def probe(data):
         for page in (0x27000, 0x2b000):
             uc.mem_map(page, 4096, UC_PROT_READ | UC_PROT_WRITE)
         uc.mem_map(stop, 4096, UC_PROT_READ | UC_PROT_EXEC)
+        if evf_packet:
+            uc.mem_map(0x6b000, 4096, UC_PROT_READ | UC_PROT_WRITE)
 
         def put(address, value):
             uc.mem_write(address, struct.pack('<I', value))
@@ -55,10 +57,16 @@ def probe(data):
         ranges = ((0xfe26d97e, 0xfe26d9e2), (0xfe2054f0, 0xfe205506),
                   (0xfe20551c, 0xfe205540), (0xfe26dad4, 0xfe26daf8),
                   (0xfe26daf8, 0xfe26db18))
+        if evf_packet:
+            ranges += ((0xfe2b91c8, 0xfe2b91d2), (0xfe2b9278, 0xfe2b927e),
+                       (0xfe309f14, 0xfe309fae))
         boundary, reached, errors = [stop], [], []
+        packet_calls = []
         stage, reads, writes = ['init'], [], []
 
         def code_guard(emulator, address, size, _):
+            if evf_packet and address in (0xfe26daf8, 0xfe26dad4, 0xfe309f14):
+                packet_calls.append(hex(address))
             if address == boundary[0]:
                 reached.append(address)
                 emulator.emu_stop()
@@ -76,6 +84,9 @@ def probe(data):
         def write_guard(emulator, _access, address, size, _value, _):
             if stage[0] == 'advance':
                 writes.append([address - ring, size])
+            if evf_packet and (address == stack + 224 and size == 4
+                               or 0x6b31c + 0x54 <= address < address + size <= 0x6b31c + 0x124):
+                return
             if (ring <= address < address + size <= ring + 72
                     or resource + 226 <= address < address + size <= resource + 228
                     or stack - 128 <= address < address + size <= stack):
@@ -136,6 +147,54 @@ def probe(data):
                              'saved_previous_pointer': hex(pointers[current]),
                              'advance_ring_reads_offset_size': list(reads),
                              'advance_ring_writes_offset_size': list(writes)})
+        evf_sequence = []
+        if evf_packet:
+            # Earlier packet fields are explicit zero fixtures. Only the secondary
+            # pointer is produced by the native caller slices under investigation.
+            uc.mem_write(stack + 192, bytes(108))
+            for step in range(6):
+                old_index = words(ring + 24)[0]
+                outputs = []
+                for advance_first in (False, True):
+                    expected_index = (old_index + int(advance_first)) % 4
+                    caller_start, caller_end = ((0xfe2b91c8, 0xfe2b91d2)
+                                                if advance_first else (0xfe2b9278, 0xfe2b927e))
+                    stage[0] = 'evf_packet'
+                    packet_calls.clear()
+                    put(stack + 224, 0xdbdbdbdb)
+                    uc.reg_write(UC_ARM_REG_SP, stack)
+                    run(caller_start, 0xfe3ce0fc)
+                    if uc.reg_read(UC_ARM_REG_LR) & ~1 != 0xfe26daee:
+                        raise RuntimeError('EVF caller reached an unreviewed ring logger')
+                    run(0xfe26daee, caller_end)
+                    if (words(stack + 224) != [pointers[expected_index]]
+                            or words(ring + 24) != [expected_index]
+                            or uc.reg_read(UC_ARM_REG_SP) != stack):
+                        raise RuntimeError('Native EVF caller did not store the selected pointer')
+                    put(0x6b31c + 0x74 + 112, 0xdbdbdbdb)
+                    uc.reg_write(UC_ARM_REG_R0, stack + 192)
+                    uc.reg_write(UC_ARM_REG_LR, stop | 1)
+                    run(0xfe309f14)
+                    expected_calls = (['0xfe26daf8'] if advance_first else [])
+                    expected_calls += ['0xfe26dad4', '0xfe309f14']
+                    if (packet_calls != expected_calls
+                            or words(0x6b31c + 0x74 + 112) != [pointers[expected_index]]
+                            or words(ring + 40, 4) != pointers
+                            or words(ring + 56, 4) != masks
+                            or uc.reg_read(UC_ARM_REG_SP) != stack
+                            or advance_first and words(ring + 28) != [pointers[old_index]]):
+                        raise RuntimeError('Native EVF ring/publisher order mismatch')
+                    outputs.append({'advance_before_get': advance_first,
+                                    'caller_slice': [hex(caller_start), hex(caller_end)],
+                                    'native_calls_reached': list(packet_calls),
+                                    'read_index_after_caller': expected_index,
+                                    'packet_secondary_pointer': hex(words(stack + 224)[0]),
+                                    'published_secondary_pointer': hex(words(0x6b400)[0]),
+                                    'native_frame_restored': True})
+                evf_sequence.append({'old_index': old_index,
+                                     'old_pointer': hex(pointers[old_index]),
+                                     'saved_previous_pointer_after_advance': hex(words(ring + 28)[0]),
+                                     'caller_controls': outputs})
         if bytes(uc.mem_read(ring + 72, 16)) != bytes([0xa5]) * 16:
             raise RuntimeError('Secondary-ring outer guard overwritten')
         cases.append({'initial_index_supplied': initial_index,
@@ -145,7 +204,9 @@ def probe(data):
                       'initializer_preserved_supplied_read_index': True,
                       'getter_and_advance_sequence': sequence,
                       'slot_masks_preserved_and_not_read_by_advance': True})
-    return {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': cases,
+        if evf_packet:
+            cases[-1]['native_evf_packet_sequence'] = evf_sequence
+    report = {'passed': True, 'main_code_sha256': MAIN_SHA256, 'cases': cases,
             'initializer': '0xfe26d97e', 'resource_getter': '0xfe2054f0',
             'resource_index': 3, 'ring_getter': '0xfe26dad4',
             'ring_advance': '0xfe26daf8', 'ring_manager': '0x27130',
@@ -155,13 +216,22 @@ def probe(data):
             'logger_executed': False, 'physical_access_executed': False,
             'pixels_or_completed_frame_lease_validated': False,
             'camera_binding_enabled': False}
+    if evf_packet:
+        report.update({'native_evf_caller_and_publisher_executed': True,
+                       'complete_evf_handler_executed': False,
+                       'other_packet_fields_zero_supplied': True,
+                       'packet_secondary_pointer_supplied_directly': False,
+                       'final_configuration_secondary_pointer_supplied_directly': False,
+                       'evf_branch_admission_executed': False})
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('main_record', type=Path)
+    parser.add_argument('--evf-packet', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(probe(args.main_record.read_bytes()), indent=2))
+    print(json.dumps(probe(args.main_record.read_bytes(), evf_packet=args.evf_packet), indent=2))
 
 
 if __name__ == '__main__':

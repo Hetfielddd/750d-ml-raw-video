@@ -124,7 +124,20 @@ def verify(data, root):
     expected_evf_queue = json.loads((root / 'docs/evidence/750d-evf-task-context.json').read_text(encoding='utf-8'))
     if evf_readout_probe(data, queued_dispatch=True) != expected_evf_queue:
         raise RuntimeError('EVF queued dispatch differs from saved evidence')
+    from probe_750d_secondary_ring import probe as secondary_ring_probe
+    for invalid in (b'', changed):
+        try:
+            secondary_ring_probe(invalid, evf_packet=True)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError('EVF ring packet replay accepted an unidentified main record')
+    expected_ring_packet = json.loads((root / 'docs/evidence/750d-evf-ring-packet.json').read_text(encoding='utf-8'))
+    if secondary_ring_probe(data, evf_packet=True) != expected_ring_packet:
+        raise RuntimeError('EVF ring packet replay differs from saved evidence')
     return {'passed': True, 'probe_count': len(results), 'probes': results,
+            'evf_ring_packet': {'evidence_matches': True, 'wrong_length_rejected': True,
+                                'wrong_hash_rejected': True},
             'raw_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
                          'wrong_hash_rejected': True},
             'driver_stop': {'evidence_matches': True, 'wrong_length_rejected': True,
