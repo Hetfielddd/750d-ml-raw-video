@@ -9,6 +9,8 @@ See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones c
 
 ## Completed
 
+- Traced native primary-pool search, retirement/reuse and EVF branch admission. Exhausted supplied pools can return zero while the secondary ring still advances; separate native publication retains that distinction. This rules out matching ring steps to successful primary selections as a frame-ownership shortcut. Camera completion and a stable image source remain unverified. [Primary pool](750d-primary-pool.md).
+
 - Completed a PC diagnostic path: primary guarded controls, version-2 RAW-state observations, stopped-file export, Debug-menu source and full private core relink. Linked callback tests execute the actual patched hook with an explicit original-transition test double, preserve arguments/results and write independently decoded PC logs. Real camera FIO/boot/completion remain unvalidated; no installation package was built. [Diagnostic journal](750d-event-trace.md).
 
 - Added an original, default-off primary event journal and compile-checked ML hook patch for a future hardware diagnostic. ARM tests cover bounded before/after pairs and independent trace decoding. Individual patched state-object builds pass with the feature on/off. No camera image, installed module, physical RAW status observation or completed frame is claimed. [Diagnostic journal](750d-event-trace.md).

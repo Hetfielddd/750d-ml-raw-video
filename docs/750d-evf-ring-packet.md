@@ -36,3 +36,5 @@ python scripts/verify_750d_native_evidence.py /private/750d-analysis/record-06.b
 [Derived EVF ring/packet evidence](evidence/750d-evf-ring-packet.json) is checked separately by the aggregate verifier, including unidentified-input rejection. The original default secondary-ring report and other saved reports remain unchanged. Instruction/read/write guards, bounded execution and disabled camera bindings remain in effect.
 
 Next: establish actual branch admission and event ownership for this parameter-setting routine, then connect that ordering to real capture completion and reuse. Milestones 4 and 5 remain partial; no sensor frame or completed-frame lease has been obtained.
+
+The subsequent [primary-pool experiment](750d-primary-pool.md) executes the native owner-flag branch deciding these two call orders and adds primary selection/retirement failures. It shows independent primary-pool and secondary-ring outcomes under supplied state. Earlier flag initialization, full-handler admission and physical completion remain open; the original isolated caller evidence above is unchanged.

@@ -21,6 +21,8 @@ The first-frame adapter must still return UNVERIFIED. The current C capture API 
 
 Successful notification alone is insufficient: existing native controls can set RAW/aggregate flags with no image transfer. Ring rotation alone is insufficient: the advance function ignores slot bookkeeping words. Event 5's hardware timing slot also depends on preceding registrations. These are concrete reasons the camera source is still disabled, not extra requirements added for video quality.
 
+The [primary-pool replay](750d-primary-pool.md) now also shows that primary selection can fail while the separate secondary ring advances in the supplied EVF branch. A secondary pointer or matching event count cannot substitute for the actual primary source/address and its completion history.
+
 ## Smallest useful route
 
 The first acceptance target is one inspectable sensor image with its dimensions, stride and packing recorded. A continuous MLV movie, high resolution, high frame rate and sustained card speed are subsequent goals.

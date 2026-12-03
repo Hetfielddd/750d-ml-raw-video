@@ -1,0 +1,529 @@
+{
+  "main_code_sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2",
+  "passed": true,
+  "selections": [
+    {
+      "case": "direct_0",
+      "supplied_statuses": [
+        0,
+        2,
+        3,
+        4
+      ],
+      "initial_index": 0,
+      "selected_index": 0,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "direct_1",
+      "supplied_statuses": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "initial_index": 0,
+      "selected_index": 0,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "direct_5",
+      "supplied_statuses": [
+        5,
+        2,
+        3,
+        4
+      ],
+      "initial_index": 0,
+      "selected_index": 0,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "direct_6",
+      "supplied_statuses": [
+        6,
+        2,
+        3,
+        4
+      ],
+      "initial_index": 0,
+      "selected_index": 0,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "direct_4294967295",
+      "supplied_statuses": [
+        4294967295,
+        2,
+        3,
+        4
+      ],
+      "initial_index": 0,
+      "selected_index": 0,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "skip_busy",
+      "supplied_statuses": [
+        2,
+        3,
+        4,
+        0
+      ],
+      "initial_index": 0,
+      "selected_index": 3,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "reusable_five",
+      "supplied_statuses": [
+        3,
+        4,
+        5,
+        2
+      ],
+      "initial_index": 0,
+      "selected_index": 2,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "wrap",
+      "supplied_statuses": [
+        0,
+        2,
+        4,
+        3
+      ],
+      "initial_index": 3,
+      "selected_index": 0,
+      "returned_zero": false,
+      "passed": true
+    },
+    {
+      "case": "all_busy",
+      "supplied_statuses": [
+        2,
+        3,
+        4,
+        1
+      ],
+      "initial_index": 0,
+      "selected_index": null,
+      "returned_zero": true,
+      "passed": true
+    }
+  ],
+  "retirements": [
+    {
+      "initial_index": 0,
+      "supplied_current_status": 0,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 0,
+      "supplied_current_status": 1,
+      "accepted": true,
+      "passed": true
+    },
+    {
+      "initial_index": 0,
+      "supplied_current_status": 2,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 0,
+      "supplied_current_status": 3,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 0,
+      "supplied_current_status": 4,
+      "accepted": true,
+      "passed": true
+    },
+    {
+      "initial_index": 0,
+      "supplied_current_status": 5,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 3,
+      "supplied_current_status": 0,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 3,
+      "supplied_current_status": 1,
+      "accepted": true,
+      "passed": true
+    },
+    {
+      "initial_index": 3,
+      "supplied_current_status": 2,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 3,
+      "supplied_current_status": 3,
+      "accepted": false,
+      "passed": true
+    },
+    {
+      "initial_index": 3,
+      "supplied_current_status": 4,
+      "accepted": true,
+      "passed": true
+    },
+    {
+      "initial_index": 3,
+      "supplied_current_status": 5,
+      "accepted": false,
+      "passed": true
+    }
+  ],
+  "repeated_get_and_reuse": [
+    {
+      "step": 0,
+      "selected_index": 0,
+      "repeated_get_returned_same_pointer": true,
+      "pointer_reused_after_wrap": false,
+      "passed": true
+    },
+    {
+      "step": 1,
+      "selected_index": 1,
+      "repeated_get_returned_same_pointer": true,
+      "pointer_reused_after_wrap": false,
+      "passed": true
+    },
+    {
+      "step": 2,
+      "selected_index": 2,
+      "repeated_get_returned_same_pointer": true,
+      "pointer_reused_after_wrap": false,
+      "passed": true
+    },
+    {
+      "step": 3,
+      "selected_index": 3,
+      "repeated_get_returned_same_pointer": true,
+      "pointer_reused_after_wrap": false,
+      "passed": true
+    },
+    {
+      "step": 4,
+      "selected_index": 0,
+      "repeated_get_returned_same_pointer": true,
+      "pointer_reused_after_wrap": true,
+      "passed": true
+    },
+    {
+      "step": 5,
+      "selected_index": 1,
+      "repeated_get_returned_same_pointer": true,
+      "pointer_reused_after_wrap": true,
+      "passed": true
+    }
+  ],
+  "evf_admissions": [
+    {
+      "case": "normal",
+      "supplied_owner_52": 0,
+      "supplied_owner_80": 0,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "native_pool23_path": false,
+      "advance_calls_before_get": false,
+      "primary_retirement_accepted": null,
+      "selected_primary_index": null,
+      "selected_secondary_index": null,
+      "stopped_before": "0xfe2cd916",
+      "native_calls": [],
+      "published_address_fields": null,
+      "passed": true
+    },
+    {
+      "case": "normal",
+      "supplied_owner_52": 0,
+      "supplied_owner_80": 1,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": false,
+      "primary_retirement_accepted": false,
+      "selected_primary_index": 0,
+      "selected_secondary_index": 0,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2cedbc",
+        "0xfe2cedbc",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x5c300000",
+        "0x5c200000",
+        "0x5d000000"
+      ],
+      "passed": true
+    },
+    {
+      "case": "normal",
+      "supplied_owner_52": 1,
+      "supplied_owner_80": 0,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "native_pool23_path": false,
+      "advance_calls_before_get": false,
+      "primary_retirement_accepted": null,
+      "selected_primary_index": null,
+      "selected_secondary_index": null,
+      "stopped_before": "0xfe2cd898",
+      "native_calls": [],
+      "published_address_fields": null,
+      "passed": true
+    },
+    {
+      "case": "normal",
+      "supplied_owner_52": 1,
+      "supplied_owner_80": 1,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": true,
+      "primary_retirement_accepted": true,
+      "selected_primary_index": 1,
+      "selected_secondary_index": 1,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe26daf8",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x5c310000",
+        "0x5c210000",
+        "0x5d010000"
+      ],
+      "passed": true
+    },
+    {
+      "case": "normal",
+      "supplied_owner_52": 4,
+      "supplied_owner_80": 0,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "native_pool23_path": false,
+      "advance_calls_before_get": false,
+      "primary_retirement_accepted": null,
+      "selected_primary_index": null,
+      "selected_secondary_index": null,
+      "stopped_before": "0xfe2cd898",
+      "native_calls": [],
+      "published_address_fields": null,
+      "passed": true
+    },
+    {
+      "case": "normal",
+      "supplied_owner_52": 4,
+      "supplied_owner_80": 1,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": true,
+      "primary_retirement_accepted": true,
+      "selected_primary_index": 1,
+      "selected_secondary_index": 1,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe26daf8",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x5c310000",
+        "0x5c210000",
+        "0x5d010000"
+      ],
+      "passed": true
+    },
+    {
+      "case": "wrap",
+      "supplied_owner_52": 1,
+      "supplied_owner_80": 1,
+      "initial_index": 3,
+      "supplied_pool_statuses": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": true,
+      "primary_retirement_accepted": true,
+      "selected_primary_index": 0,
+      "selected_secondary_index": 0,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe26daf8",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x5c300000",
+        "0x5c200000",
+        "0x5d000000"
+      ],
+      "passed": true
+    },
+    {
+      "case": "exhausted_get",
+      "supplied_owner_52": 0,
+      "supplied_owner_80": 1,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        2,
+        3,
+        4,
+        1
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": false,
+      "primary_retirement_accepted": false,
+      "selected_primary_index": null,
+      "selected_secondary_index": 0,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2cedbc",
+        "0xfe2cedbc",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x0",
+        "0x0",
+        "0x5d000000"
+      ],
+      "passed": true
+    },
+    {
+      "case": "rejected_advance_and_exhausted_get",
+      "supplied_owner_52": 1,
+      "supplied_owner_80": 1,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        2,
+        3,
+        4,
+        1
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": true,
+      "primary_retirement_accepted": false,
+      "selected_primary_index": null,
+      "selected_secondary_index": 1,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe26daf8",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x0",
+        "0x0",
+        "0x5d010000"
+      ],
+      "passed": true
+    },
+    {
+      "case": "rejected_advance_but_search_succeeds",
+      "supplied_owner_52": 1,
+      "supplied_owner_80": 1,
+      "initial_index": 0,
+      "supplied_pool_statuses": [
+        2,
+        3,
+        0,
+        4
+      ],
+      "native_pool23_path": true,
+      "advance_calls_before_get": true,
+      "primary_retirement_accepted": false,
+      "selected_primary_index": 2,
+      "selected_secondary_index": 1,
+      "stopped_before": "0xfe2b914a",
+      "native_calls": [
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe2ceec0",
+        "0xfe2cedbc",
+        "0xfe26daf8",
+        "0xfe26dad4"
+      ],
+      "published_address_fields": [
+        "0x5c320000",
+        "0x5c220000",
+        "0x5d010000"
+      ],
+      "passed": true
+    }
+  ],
+  "native_calls_stubbed": false,
+  "physical_or_pixel_memory_mapped": false,
+  "camera_binding_enabled": false,
+  "completed_frame_or_lease_validated": false,
+  "limits": "Supplied pool headers, entries/statuses/order, initial indices, secondary ring and EVF owner flags. Original getter, retirement, ordering helper, EVF admission and separate publisher execute with reviewed logger continuations. No allocator, full EVF handler, physical timing, sensor/DMA completion, cache or exclusive image lease."
+}
