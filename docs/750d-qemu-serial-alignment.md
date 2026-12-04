@@ -95,9 +95,12 @@ Correctly transporting bytes does not provide the missing property values.
 A private, explicitly synthetic minimal package trial reached a missing
 `01000010` property after its bytes were read correctly; it was not accepted
 as valid camera settings and is not part of the released test fixture.
-Automatic restoration of persistent settings from factory data remains unproven.
+The [subsequent error-chain trace](750d-qemu-startup-error.md) shows that the
+`01000010` lookup is optional at its observed caller; it is not the cause of
+the first delayed abort. Automatic restoration of persistent settings from
+factory data remains unproven.
 
 Long reads, serial writes/erase, other SIO modes, physical calibration data,
 normal reset boot, GUI/ML startup and RAW capture remain outside this result.
-The next task is to inspect required persistent properties and the actual
-initialization/fallback path using the now byte-checked short-read model.
+Further work must distinguish blocking package data from optional properties
+and examine the actual initialization/fallback path using the byte-checked reader.

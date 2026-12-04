@@ -30,6 +30,12 @@ four-bit receive-alignment mismatch hidden by zero-filled data. An opt-in,
 routine. Baseline/off controls retain the mismatch. Persistent settings and
 automatic factory restoration remain unproven; the camera backend stays disabled.
 
+The [native startup error chain](750d-qemu-startup-error.md) now proves that
+`01000010` is optional at its observed caller. The first delayed abort originates
+from the missing RING package. An explicitly empty RING control returns normally
+through its constructor and shifts the first error to the missing RASEN package;
+it supplies no calibration values and does not establish complete startup.
+
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 
 ## Completed

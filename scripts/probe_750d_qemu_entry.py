@@ -169,11 +169,16 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read') else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     alignment = getattr(args, 'sio_alignment', None)
+    require(alignment in (None, 'off', 'on'), 'Unsupported SIO alignment choice')
     require((args.mode == 'serial-read') == (alignment is not None),
             'serial-read requires --sio-alignment; other modes forbid it')
+    ring_fixture = getattr(args, 'ring_fixture', None)
+    require(ring_fixture in (None, 'absent', 'empty'), 'Unsupported RING fixture choice')
+    require((args.mode == 'error-chain') == (ring_fixture is not None),
+            'error-chain requires --ring-fixture; other modes forbid it')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -189,6 +194,15 @@ def run(args):
         r = next(r for r in parse_records(data) if r['number'] == record['number'])
         offset, location = int(r['payload_offset'], 16), int(r['destination'], 16)-0xfc000000
         rom[location:location+r['bytes']] = data[offset:offset+r['bytes']]
+    ring_packet = None
+    if args.mode == 'error-chain' and ring_fixture == 'empty':
+        ring_packet = struct.pack('<6I',0xffff,24,0x02000000,12,0x00ff0000,0x1f000000)
+        offset = 0xfd100000-0xfc000000
+        require(any(int(hole['start'],16) <= 0xfd100000 and
+                    0xfd100000+len(ring_packet) <= int(hole['end_exclusive'],16)
+                    for hole in coverage['holes']), 'Ring fixture must stay inside an unrepresented ROM gap')
+        require(rom[offset:offset+len(ring_packet)] == b'\xff'*len(ring_packet), 'Ring fixture overlaps known data')
+        rom[offset:offset+len(ring_packet)] = ring_packet
     (output / '750D/ROM1.BIN').write_bytes(rom)
     serial_data = bytearray(0x800000)
     if args.mode == 'serial-read':
@@ -218,6 +232,13 @@ def run(args):
     if args.mode == 'serial-read':
         report['synthetic_serial_flash'] = '8 MiB zeros except owned 64-byte pattern at offset 20000'
         report['serial_flash_sha256'] = digest(serial_data)
+    if args.mode == 'error-chain':
+        report['ring_fixture'] = ring_fixture
+        report['rom1_sha256'] = digest(rom)
+        if ring_packet is not None:
+            report['synthetic_rom_holes'] = 'FF except owned empty 24-byte RING package at FD100000'
+            report['ring_packet_hex'] = ring_packet.hex()
+            report['ring_packet_contains_calibration_values'] = False
     command = [str(binary), '-M', '750D', '-display', 'none', '-serial', 'file:'+str(output/'uart.log'),
                '-monitor', 'none', '-S', '-gdb', 'unix:'+str(output/'gdb.sock')+',server,nowait',
                '-no-user-config', '-nodefaults', '-drive', 'if=ide,format=raw,file='+str(output/'cf.img'),
@@ -271,7 +292,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read'):
+                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -292,6 +313,9 @@ def run(args):
                         if args.mode == 'properties':
                             from observe_750d_qemu_properties import observe
                             report['property_sources'] = observe(remote)
+                        if args.mode == 'error-chain':
+                            from observe_750d_qemu_startup_error import observe
+                            report['startup_error'] = observe(remote,output,ring_fixture == 'empty')
                         if args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
@@ -350,6 +374,8 @@ def run(args):
                             'camera boot completion, GUI, ML execution, sensor frame or cache proof.')
     if args.mode == 'serial-read':
         report['limits'] = report.get('serial_read', {}).get('limits', 'Serial read experiment failed before observation.')
+    if args.mode == 'error-chain':
+        report['limits'] = report.get('startup_error', {}).get('limits', 'Startup error-chain experiment failed.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -359,8 +385,9 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain'), required=True)
     parser.add_argument('--sio-alignment', choices=('off', 'on'))
+    parser.add_argument('--ring-fixture', choices=('absent', 'empty'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:
