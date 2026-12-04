@@ -2,8 +2,9 @@
 """Linux-only bounded QEMU application-entry experiment, NOT a camera boot.
 
 Explicit synthetic assets: FF ROM holes, zero serial flash and CF, poisoned RAM.
-Mode mpu additionally executes the project's synthetic MPU prelude. No camera
-firmware instruction is patched. Outputs must be new and outside this repository.
+Non-reset modes execute an identity-checked synthetic MPU prelude. Startup modes
+compare a gapped map with full background coverage. No camera firmware instruction
+is patched. Outputs must be new and outside this repository.
 """
 import argparse
 import hashlib
@@ -20,6 +21,7 @@ from audit_750d_qemu_inputs import audit
 from decrypt_750d_fir import parse_records
 
 FIXTURE_SHA256 = 'f028a622b677f5e4ed50b6b48cabe8d2bada6c15b5e439ac9a110d4b7504dba1'
+STARTUP_FIXTURE_SHA256 = 'b3ce5d984b6a548e8d6ba53327c838931c474a2c595319e3148cbc8f200e211f'
 
 
 def require(condition, message):
@@ -107,12 +109,49 @@ class Remote:
         except TimeoutError:
             self.sock.sendall(b'\x03')
             self.receive()
-            raise RuntimeError(f'Timeout before {address:x}: {self.registers()}')
+            self.last_timeout_registers = self.registers()
+            raise RuntimeError(f'Timeout before {address:x}: {self.last_timeout_registers}')
         regs = self.registers()
         require(stop.startswith('T05') and int(regs['pc'], 16) == address,
                 f'Unexpected stop: {stop} {regs}')
         require(self.command(f'z0,{address:x},2') == 'OK', 'Breakpoint removal failed')
         return regs
+
+    def run_until_uart(self, path, marker, seconds=2):
+        self.sock.sendall(b'$c#63')
+        # 'c' has no response until a stop; the socket retains the command ACK.
+        end = time.monotonic() + seconds
+        observed = False
+        while time.monotonic() < end:
+            if path.is_file() and marker in path.read_bytes():
+                observed = True
+                break
+            time.sleep(.01)
+        self.sock.sendall(b'\x03')
+        stop = self.receive()
+        require(stop.startswith('T02'), 'Expected explicit debugger interrupt')
+        require(observed, 'UART marker not observed within wall-time bound')
+        return self.registers()
+
+
+def native_memory_map(remote, application):
+    """Read the original function's linked output; never construct its nodes."""
+    global_base, table = struct.unpack_from('<2I', application, 0xfe1758e8-0xfe0a0000)
+    node = struct.unpack('<I', remote.read(global_base+4, 4))[0]
+    result, seen = [], set()
+    while node:
+        require(table <= node < table+24*20 and (node-table) % 20 == 0,
+                'Native memory-map node outside its table')
+        require(node not in seen and len(seen) < 24, 'Native memory-map cycle')
+        seen.add(node)
+        following, previous, start, end, flags = struct.unpack('<5I', remote.read(node, 20))
+        require(start <= end, 'Invalid native memory-map interval')
+        require(start == (int(result[-1]['end_inclusive'], 16)+1 if result else 0),
+                'Native memory-map output has a gap or overlap')
+        result.append({'start':hex(start),'end_inclusive':hex(end),'classification':hex(flags)})
+        node = following
+    require(result and result[-1]['end_inclusive'] == '0xffffffff', 'Native map does not cover address space')
+    return result
 
 
 def child_limits():
@@ -128,9 +167,10 @@ def run(args):
     start = int(main['payload_offset'], 16)
     application = data[start:start+main['bytes']]
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
-    require((args.mode == 'mpu') == (fixture is not None), 'mpu mode requires --mpu-fixture; reset forbids it')
+    require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        require(digest(fixture) == FIXTURE_SHA256, 'MPU fixture identity mismatch')
+        expected = STARTUP_FIXTURE_SHA256 if args.mode == 'startup' else FIXTURE_SHA256
+        require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -217,6 +257,34 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
+                if args.mode in ('startup', 'startup-gap'):
+                    report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
+                    if args.mode == 'startup-gap':
+                        try:
+                            remote.until(0xfe0cddde)
+                        except RuntimeError as error:
+                            require(str(error).startswith('Timeout before'), 'Unexpected mapper failure')
+                            regs = remote.last_timeout_registers
+                            require(0xfe17572c <= int(regs['pc'], 16) < 0xfe175772,
+                                    'Expected incomplete-map ordering loop')
+                            report['expected_mapper_timeout'] = regs
+                            report['native_mapper_returned'] = False
+                        else:
+                            raise ValueError('Gap fixture unexpectedly completed the native map')
+                    else:
+                        report['stages'].append({'breakpoint': '0xfe0cddde', **remote.until(0xfe0cddde)})
+                        report['native_mapper_returned'] = True
+                        report['native_address_map'] = native_memory_map(remote, application)
+                        regs = remote.run_until_uart(output/'uart.log', b'Not Exist Valid ComboPackages')
+                        report['property_failure_stop'] = regs
+                        uart = (output/'uart.log').read_bytes()
+                        report['uart_observations'] = {
+                            'board_ready': b'K393 READY' in uart,
+                            'firmware_110': b'K393 ICU Firmware Version 1.1.0' in uart,
+                            'serial_flash_install': b'InstallSerialFlash' in uart,
+                            'missing_valid_combo_packages': b'Not Exist Valid ComboPackages' in uart,
+                        }
+                        require(all(report['uart_observations'].values()), 'Incomplete native startup UART markers')
             else:
                 for step in range(160):
                     require(remote.command('s').startswith('T05'), 'Unexpected step stop')
@@ -249,6 +317,11 @@ def run(args):
     report['limits'] = 'Explicit application-entry/MPU experiment, not reset boot or recovered MPU/cache state. '
     report['limits'] += 'MPU mode stops at the init_task final handoff FE0CDD36 after native kernel/setup work. '
     report['limits'] += 'No later startup/menu, ML, sensor, RAW ownership or real cache validation.'
+    if args.mode in ('startup', 'startup-gap'):
+        report['limits'] = ('Synthetic startup-map comparison. No Canon code patches or forced helper returns. '
+                            'startup-gap expects a mapper timeout; startup expects mapper return plus a real '
+                            'missing-property-package error, not full camera startup. ROM holes and serial flash '
+                            'remain artificial. No GUI, ML execution, sensor frame, ownership or cache proof.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -258,7 +331,7 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap'), required=True)
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

@@ -23,6 +23,14 @@
     {
       "case": "repository_output",
       "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "startup_old_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "gap_new_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
     }
   ],
   "all_passed": true,

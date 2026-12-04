@@ -133,11 +133,16 @@ creating the private images. QEMU runs halted initially, uses a local Unix GDB
 socket, has no network debugger listener, and is terminated after observation.
 Socket operations have two-second limits; the child has CPU and log-size limits.
 Failures retain a private report/log for review and exit nonzero.
-Six [input/output rejection controls](evidence/750d-qemu-entry-guards.json)
+Eight [input/output rejection controls](evidence/750d-qemu-entry-guards.json)
 also pass before emulator start or asset creation: corrupted/short records,
 corrupted fixture, a fixture in reset mode, an existing output directory, and
-an output path inside the repository.
+an output path inside the repository, and both mismatched startup/gap fixtures.
 
 Next useful step: review and run the native `FE0CDD36` continuation toward
 device/menu initialization, identifying every unavailable peripheral/flash assumption.
 Do not enable RAW or interpret an artificial image as a sensor frame.
+
+The separate [startup-map extension](750d-qemu-startup-map.md) now executes that
+continuation with a separately identified five-region fixture, retaining the
+old four-region fixture as a failing control. It stops at a native missing-property
+error and does not alter the acceptance limits of the earlier reports.

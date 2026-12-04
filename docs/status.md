@@ -14,6 +14,11 @@ uses private synthetic assets and an MPU fixture: native startup copies/BSS
 checks pass, kernel setup dispatches the original initial task, and that task
 reaches its final native startup handoff. This is not a normal boot or a closed RAW milestone.
 
+A [paired startup-map check](750d-qemu-startup-map.md) now removes a fixture gap
+that prevented further native initialization. The firmware reaches its UART
+readiness/version messages, then reports missing property packages. This error
+is preserved; no capture-init bypass or property-success substitution was applied.
+
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 
 ## Completed
