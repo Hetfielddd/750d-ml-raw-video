@@ -19,6 +19,11 @@ that prevented further native initialization. The firmware reaches its UART
 readiness/version messages, then reports missing property packages. This error
 is preserved; no capture-init bypass or property-success substitution was applied.
 
+The [native property-source observation](750d-qemu-property-sources.md) now
+distinguishes a successfully selected original factory record from missing
+RING/RASEN ROM headers and zero-filled persistent storage. Task/frame-qualified
+reads and actual returns establish this distinction without a host-built registry.
+
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 
 ## Completed

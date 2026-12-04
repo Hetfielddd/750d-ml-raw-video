@@ -169,7 +169,7 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode == 'startup' else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
@@ -257,7 +257,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap'):
+                if args.mode in ('startup', 'startup-gap', 'properties'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -275,6 +275,9 @@ def run(args):
                         report['stages'].append({'breakpoint': '0xfe0cddde', **remote.until(0xfe0cddde)})
                         report['native_mapper_returned'] = True
                         report['native_address_map'] = native_memory_map(remote, application)
+                        if args.mode == 'properties':
+                            from observe_750d_qemu_properties import observe
+                            report['property_sources'] = observe(remote)
                         regs = remote.run_until_uart(output/'uart.log', b'Not Exist Valid ComboPackages')
                         report['property_failure_stop'] = regs
                         uart = (output/'uart.log').read_bytes()
@@ -317,11 +320,16 @@ def run(args):
     report['limits'] = 'Explicit application-entry/MPU experiment, not reset boot or recovered MPU/cache state. '
     report['limits'] += 'MPU mode stops at the init_task final handoff FE0CDD36 after native kernel/setup work. '
     report['limits'] += 'No later startup/menu, ML, sensor, RAW ownership or real cache validation.'
-    if args.mode in ('startup', 'startup-gap'):
+    if args.mode in ('startup', 'startup-gap', 'properties'):
         report['limits'] = ('Synthetic startup-map comparison. No Canon code patches or forced helper returns. '
                             'startup-gap expects a mapper timeout; startup expects mapper return plus a real '
                             'missing-property-package error, not full camera startup. ROM holes and serial flash '
                             'remain artificial. No GUI, ML execution, sensor frame, ownership or cache proof.')
+    if args.mode == 'properties':
+        report['limits'] = ('Task/frame-qualified observations of original native property startup under '
+                            'synthetic assets. Factory data selection succeeds; separate missing-ROM and '
+                            'zero-filled serial-flash failures are retained. No host property-state writes, '
+                            'camera boot completion, GUI, ML execution, sensor frame or cache proof.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -331,7 +339,7 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties'), required=True)
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:
