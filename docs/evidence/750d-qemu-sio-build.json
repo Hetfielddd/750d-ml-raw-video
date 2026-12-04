@@ -1,0 +1,17 @@
+{
+  "base_revision": "4b667a1d3c08ab7a55835d15ddbd884fa754946d",
+  "modified_files": [
+    "hw/eos/serial_flash.c"
+  ],
+  "patch_sha256": "a6ae1c9683597fa58b5c9fd69ddbc736077bac8467afa1649bbefa5a850fbf1e",
+  "original_source_sha256": "17873f33e9162360abe31cf7879b0a48b13ac79ae189e00c128dbfcd274da7c4",
+  "modified_source_sha256": "06896a926104cafc4e3ad23e265bcf4eaf07d2d85999ae026d2b4a310f88460e",
+  "baseline_binary_sha256": "750ad77d065f961a1e7855be9e728347db1c3ac151b59e08902beaf504ef1691",
+  "experimental_binary_sha256": "e156963f3a018fbd6140b9aa167389e40b69366b5d1b84977ba4e10e60f6f8a3",
+  "build_command": "make -j4 SHELL=/bin/bash",
+  "opt_in_environment": "QEMU_EOS_750D_SIO_ALIGNMENT=1",
+  "scope": "750D only, SPI READ state 03, SIO mode 00A00408; receive framing only",
+  "camera_firmware_modified": false,
+  "baseline_binary_preserved": true,
+  "hardware_behavior_validated": false
+}

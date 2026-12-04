@@ -24,6 +24,12 @@ distinguishes a successfully selected original factory record from missing
 RING/RASEN ROM headers and zero-filled persistent storage. Task/frame-qualified
 reads and actual returns establish this distinction without a host-built registry.
 
+A [nonzero serial-read comparison](750d-qemu-serial-alignment.md) exposed a
+four-bit receive-alignment mismatch hidden by zero-filled data. An opt-in,
+750D-only QEMU patch restores all 36 bytes through the original short-read
+routine. Baseline/off controls retain the mismatch. Persistent settings and
+automatic factory restoration remain unproven; the camera backend stays disabled.
+
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 
 ## Completed

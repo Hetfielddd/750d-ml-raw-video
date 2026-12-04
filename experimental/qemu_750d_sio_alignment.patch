@@ -1,0 +1,29 @@
+diff --git a/hw/eos/serial_flash.c b/hw/eos/serial_flash.c
+index 568131b..170de67 100644
+--- a/hw/eos/serial_flash.c
++++ b/hw/eos/serial_flash.c
+@@ -723,7 +723,24 @@ unsigned int eos_handle_sio_serialflash(unsigned int parm, unsigned int address,
+         case 0x1C:
+             msg = "read";
+             if (type & MODE_READ) {
++                uint32_t flash_address = eos_state->sf->data_pointer;
+                 ret = serial_flash_spi_read(eos_state->sf);
++                /* Opt-in 750D SIO receive alignment experiment. The native
++                 * mode-1 reader joins adjacent received nibbles. Keep backing
++                 * bytes unchanged and supply its observed receive framing.
++                 * This is not a general serial-flash timing implementation.
++                 */
++                const char *alignment = getenv("QEMU_EOS_750D_SIO_ALIGNMENT");
++                if (alignment && !strcmp(alignment, "1") &&
++                    !strcmp(eos_state->model->name, MODEL_NAME_750D) &&
++                    eos_state->sf->state == 0x03 &&
++                    eos_state->sf->mode == 0x00A00408)
++                {
++                    uint8_t previous = eos_state->sf->rw_count > 1
++                        ? eos_state->sf->data[(flash_address + eos_state->sf->size - 1) % eos_state->sf->size]
++                        : 0;
++                    ret = ((previous << 4) | (ret >> 4)) & 0xFF;
++                }
+             }
+             // last_was_tx = 1;
+             break;

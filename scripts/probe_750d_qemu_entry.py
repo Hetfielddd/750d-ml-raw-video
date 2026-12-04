@@ -169,8 +169,11 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties') else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
+    alignment = getattr(args, 'sio_alignment', None)
+    require((args.mode == 'serial-read') == (alignment is not None),
+            'serial-read requires --sio-alignment; other modes forbid it')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -187,7 +190,11 @@ def run(args):
         offset, location = int(r['payload_offset'], 16), int(r['destination'], 16)-0xfc000000
         rom[location:location+r['bytes']] = data[offset:offset+r['bytes']]
     (output / '750D/ROM1.BIN').write_bytes(rom)
-    (output / '750D/SFDATA.BIN').write_bytes(b'\x00' * 0x800000)
+    serial_data = bytearray(0x800000)
+    if args.mode == 'serial-read':
+        from observe_750d_qemu_serial_read import pattern
+        serial_data[0x20000:0x20040] = pattern()
+    (output / '750D/SFDATA.BIN').write_bytes(serial_data)
     (output / 'cf.img').write_bytes(b'\x00' * 0x100000)
     # Decode the real entry literals, not replacement source/destination values.
     words = struct.unpack_from('<11I', application, 0x104)
@@ -208,14 +215,21 @@ def run(args):
               'initial_pc_override': hex(0x100000 if fixture else 0xfe0a0000),
               'mpu_fixture_sha256': digest(fixture) if fixture else None,
               'stages': [], 'passed': False, 'camera_accessed': False, 'raw_frame_acquired': False}
+    if args.mode == 'serial-read':
+        report['synthetic_serial_flash'] = '8 MiB zeros except owned 64-byte pattern at offset 20000'
+        report['serial_flash_sha256'] = digest(serial_data)
     command = [str(binary), '-M', '750D', '-display', 'none', '-serial', 'file:'+str(output/'uart.log'),
                '-monitor', 'none', '-S', '-gdb', 'unix:'+str(output/'gdb.sock')+',server,nowait',
                '-no-user-config', '-nodefaults', '-drive', 'if=ide,format=raw,file='+str(output/'cf.img'),
                '-d', 'guest_errors,unimp,int', '-D', str(output/'exceptions.log')]
     remote = None
     with (output/'stderr.log').open('w') as log:
-        proc = subprocess.Popen(command, stdout=log, stderr=log, preexec_fn=child_limits,
-                                env={**os.environ, 'QEMU_EOS_WORKDIR': str(output)})
+        environment = {**os.environ, 'QEMU_EOS_WORKDIR': str(output)}
+        # Prevent a surrounding shell setting from silently altering any baseline.
+        environment.pop('QEMU_EOS_750D_SIO_ALIGNMENT', None)
+        if args.mode == 'serial-read':
+            environment['QEMU_EOS_750D_SIO_ALIGNMENT'] = '1' if alignment == 'on' else '0'
+        proc = subprocess.Popen(command, stdout=log, stderr=log, preexec_fn=child_limits, env=environment)
         try:
             remote = Remote(output/'gdb.sock')
             report['initial_registers'] = remote.registers()
@@ -257,7 +271,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap', 'properties'):
+                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -278,16 +292,20 @@ def run(args):
                         if args.mode == 'properties':
                             from observe_750d_qemu_properties import observe
                             report['property_sources'] = observe(remote)
-                        regs = remote.run_until_uart(output/'uart.log', b'Not Exist Valid ComboPackages')
-                        report['property_failure_stop'] = regs
-                        uart = (output/'uart.log').read_bytes()
-                        report['uart_observations'] = {
-                            'board_ready': b'K393 READY' in uart,
-                            'firmware_110': b'K393 ICU Firmware Version 1.1.0' in uart,
-                            'serial_flash_install': b'InstallSerialFlash' in uart,
-                            'missing_valid_combo_packages': b'Not Exist Valid ComboPackages' in uart,
-                        }
-                        require(all(report['uart_observations'].values()), 'Incomplete native startup UART markers')
+                        if args.mode == 'serial-read':
+                            from observe_750d_qemu_serial_read import observe
+                            report['serial_read'] = observe(remote, alignment == 'on')
+                        else:
+                            regs = remote.run_until_uart(output/'uart.log', b'Not Exist Valid ComboPackages')
+                            report['property_failure_stop'] = regs
+                            uart = (output/'uart.log').read_bytes()
+                            report['uart_observations'] = {
+                                'board_ready': b'K393 READY' in uart,
+                                'firmware_110': b'K393 ICU Firmware Version 1.1.0' in uart,
+                                'serial_flash_install': b'InstallSerialFlash' in uart,
+                                'missing_valid_combo_packages': b'Not Exist Valid ComboPackages' in uart,
+                            }
+                            require(all(report['uart_observations'].values()), 'Incomplete native startup UART markers')
             else:
                 for step in range(160):
                     require(remote.command('s').startswith('T05'), 'Unexpected step stop')
@@ -330,6 +348,8 @@ def run(args):
                             'synthetic assets. Factory data selection succeeds; separate missing-ROM and '
                             'zero-filled serial-flash failures are retained. No host property-state writes, '
                             'camera boot completion, GUI, ML execution, sensor frame or cache proof.')
+    if args.mode == 'serial-read':
+        report['limits'] = report.get('serial_read', {}).get('limits', 'Serial read experiment failed before observation.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -339,7 +359,8 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read'), required=True)
+    parser.add_argument('--sio-alignment', choices=('off', 'on'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:
