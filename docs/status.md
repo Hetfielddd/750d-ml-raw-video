@@ -1,6 +1,12 @@
 # Research status
 
-Last updated: December 4, 2026.
+Last updated: December 5, 2026.
+
+The next QEMU startup gate is now qualified: original init/SFRead/RomRead signals
+complete phase 0, but Startup then waits on its queue for property readiness bit
+2. Both empty and remapped property inputs reach the same wait. The event source
+remains unresolved; no ready message is injected. [Startup wait](750d-qemu-startup-wait.md).
+[Checked source branches remain unchanged](external-review-2026-12-05.md).
 
 The PC-only QEMU startup experiment now compares empty and explicitly remapped
 factory-property packages: seven original getters return the exact supplied

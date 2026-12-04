@@ -33,6 +33,14 @@
       "rejected_before_emulator_start_and_asset_creation": true
     },
     {
+      "case": "startup_wait_no_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "startup_wait_old_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "factory_no_choice",
       "rejected_before_emulator_start_and_asset_creation": true
     },
