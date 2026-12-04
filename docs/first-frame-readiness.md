@@ -4,6 +4,10 @@ Reviewed December 3, 2026. Target: Canon EOS 750D firmware 1.1.0. No sensor fram
 
 ## What is usable now
 
+For broader PC execution, see the [QEMU system-emulation review](750d-qemu-system.md).
+The existing 750D machine model needs startup data absent from our update records;
+its availability does not establish a complete firmware boot or a sensor model.
+
 The project has readable identified target code, an ARM build environment, bounded execution of relevant Canon paths, and reusable copy/queue/file-writing code tested with synthetic images. Native experiments identify conditional RAW preparation addresses and geometry, parameter submission, event routes and callback behavior. These are software findings under explicit supplied state; they do not provide a verified camera source.
 
 The first-frame adapter must still return UNVERIFIED. The current C capture API explicitly rejects the Canon 750D source without invoking its callbacks. No result here authorizes enabling it.

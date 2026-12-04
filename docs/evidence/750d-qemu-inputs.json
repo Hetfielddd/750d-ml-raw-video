@@ -1,0 +1,93 @@
+{
+  "model": "750D",
+  "firmware": "1.1.0",
+  "qemu_source_revision": "4b667a1d3c08ab7a55835d15ddbd884fa754946d",
+  "input_bytes": 21117272,
+  "input_sha256": "7df2f81d098cb27ce315c3e90c665f5d1f01e385cd0793afa237633dca02b644",
+  "rom_window": {
+    "base": "0xfc000000",
+    "bytes": 33554432,
+    "end_exclusive": "0xfe000000"
+  },
+  "mapped_records": [
+    {
+      "number": 6,
+      "start": "0xfc0a0000",
+      "end_exclusive": "0xfcd9b688",
+      "bytes": 13612680,
+      "sha256": "3e9839972e28d659275ce27f8013629fbea5a34ff47a00d4f0df0715118f53a2"
+    },
+    {
+      "number": 7,
+      "start": "0xfd280000",
+      "end_exclusive": "0xfd28400c",
+      "bytes": 16396,
+      "sha256": "27972284a8075a2e6b1228f06da69c3d09dcbc0585eee9523b0e9d86d9ff23c7"
+    },
+    {
+      "number": 5,
+      "start": "0xfd540000",
+      "end_exclusive": "0xfd99abbc",
+      "bytes": 4565948,
+      "sha256": "eadcee05e54fa3be6f7caba65ec84db14a2ac109c4c4e99e1f9d0f2916a8a2ec"
+    },
+    {
+      "number": 3,
+      "start": "0xfdcc0000",
+      "end_exclusive": "0xfde1b6b0",
+      "bytes": 1423024,
+      "sha256": "5b10b12e4830d567d3df5c771aab60e92f0d79df119661baaba937d9732e8575"
+    }
+  ],
+  "excluded_records": [
+    1,
+    2,
+    4,
+    8,
+    9
+  ],
+  "covered_bytes": 19618048,
+  "uncovered_bytes": 13936384,
+  "holes": [
+    {
+      "start": "0xfc000000",
+      "end_exclusive": "0xfc0a0000",
+      "bytes": 655360
+    },
+    {
+      "start": "0xfcd9b688",
+      "end_exclusive": "0xfd280000",
+      "bytes": 5130616
+    },
+    {
+      "start": "0xfd28400c",
+      "end_exclusive": "0xfd540000",
+      "bytes": 2867188
+    },
+    {
+      "start": "0xfd99abbc",
+      "end_exclusive": "0xfdcc0000",
+      "bytes": 3298372
+    },
+    {
+      "start": "0xfde1b6b0",
+      "end_exclusive": "0xfe000000",
+      "bytes": 1984848
+    }
+  ],
+  "digic6_initial_pc_word_at_fc000000_present": false,
+  "complete_rom_from_update": false,
+  "serial_flash_reconstructed": false,
+  "external_assets": [],
+  "normal_camera_boot_established": false,
+  "camera_execution_performed": false,
+  "raw_frame_acquired": false,
+  "limits": [
+    "ROM coverage is not progress toward RAW capture or proof of bootability.",
+    "Excluded records have no established mapping to the required serial flash.",
+    "QEMU initializes DIGIC 6 PC from the word at FC000000; it is absent here.",
+    "No zero/FF-filled memory, guessed reset vector or donor flash is substituted.",
+    "FC0A0000 is the file-window location; QEMU mirrors ROM into FE000000..FFFFFFFF.",
+    "Existing external assets, if any, require identity and content review before use."
+  ]
+}

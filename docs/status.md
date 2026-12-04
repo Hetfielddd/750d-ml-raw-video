@@ -1,9 +1,15 @@
 # Research status
 
-Last updated: December 3, 2026.
+Last updated: December 4, 2026.
 
 Target: Canon EOS 750D / Rebel T6i, Canon firmware 1.1.0.
 Scope: PC-only research. The owner's camera and SD card have not been used.
+
+The [QEMU system-emulation review](750d-qemu-system.md) now identifies a concrete
+normal-startup blocker: the update omits the initial PC word at `FC000000`, and
+the required 8 MiB serial-flash image has not been reconstructed. The read-only
+audit distinguishes known ROM intervals from gaps; it creates no substitute
+flash images. This does not close a RAW milestone.
 
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 

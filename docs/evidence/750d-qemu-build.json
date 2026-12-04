@@ -1,0 +1,37 @@
+{
+  "qemu_source_revision": "4b667a1d3c08ab7a55835d15ddbd884fa754946d",
+  "source_index_tree": "1e1f20e225f7708a5571a76758c25baf63a5681b",
+  "source_head_tree": "1e1f20e225f7708a5571a76758c25baf63a5681b",
+  "source_tracked_changes": false,
+  "version": "QEMU emulator version 4.2.1",
+  "binary_sha256": "750ad77d065f961a1e7855be9e728347db1c3ac151b59e08902beaf504ef1691",
+  "build_platform": "Ubuntu 24.04 WSL; GCC 13; headless arm-softmmu",
+  "configure_arguments": [
+    "--target-list=arm-softmmu",
+    "--disable-docs",
+    "--disable-werror",
+    "--disable-gtk",
+    "--disable-sdl",
+    "--disable-vnc"
+  ],
+  "machine_listing": [
+    "750D                 Canon EOS 750D",
+    "760D                 Canon EOS 760D",
+    "7D2                  Canon EOS 7D2"
+  ],
+  "negative_startup_control": {
+    "assets_directory": "new empty temporary directory",
+    "cpu_execution_requested": false,
+    "timeout_seconds": 5,
+    "returncode": -6,
+    "observed_rom_mirror_and_mmio_creation": true,
+    "expected_missing_asset": "750D/ROM1.BIN",
+    "expected_missing_asset_failure_observed": true
+  },
+  "firmware_bytes_supplied": false,
+  "full_firmware_boot_tested": false,
+  "serial_flash_load_tested": false,
+  "camera_execution_performed": false,
+  "raw_frame_acquired": false,
+  "limits": "Qualifies the emulator executable and early model initialization only. No Canon instructions, menu, image transfer, recorder or physical hardware tested."
+}
