@@ -103,6 +103,7 @@ The `magiclantern` directory points to an exact upstream revision. Camera source
 
 ## Documentation
 
+- [Native reads of declared virtual property packages on QEMU](docs/750d-qemu-factory-fixture.md)
 - [Research status and remaining work](docs/status.md)
 - [Windows build instructions](docs/build-windows.md)
 - [Information needed from developers](docs/developer-request.md)

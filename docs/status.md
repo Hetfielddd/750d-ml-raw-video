@@ -2,6 +2,12 @@
 
 Last updated: December 4, 2026.
 
+The PC-only QEMU startup experiment now compares empty and explicitly remapped
+factory-property packages: seven original getters return the exact supplied
+payloads, and two native first-word consumer stores are verified. Cross-namespace
+semantics remain unproven; complete startup, GUI, ML execution and a real RAW
+frame remain unachieved. [Virtual-package evidence](750d-qemu-factory-fixture.md).
+
 Target: Canon EOS 750D / Rebel T6i, Canon firmware 1.1.0.
 Scope: PC-only research. The owner's camera and SD card have not been used.
 

@@ -169,7 +169,7 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain') else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     alignment = getattr(args, 'sio_alignment', None)
     require(alignment in (None, 'off', 'on'), 'Unsupported SIO alignment choice')
@@ -179,6 +179,10 @@ def run(args):
     require(ring_fixture in (None, 'absent', 'empty'), 'Unsupported RING fixture choice')
     require((args.mode == 'error-chain') == (ring_fixture is not None),
             'error-chain requires --ring-fixture; other modes forbid it')
+    property_fixture = getattr(args, 'property_fixture', None)
+    require(property_fixture in (None, 'empty', 'factory-remap'), 'Unsupported property fixture choice')
+    require((args.mode == 'factory-read') == (property_fixture is not None),
+            'factory-read requires --property-fixture; other modes forbid it')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -203,6 +207,18 @@ def run(args):
                     for hole in coverage['holes']), 'Ring fixture must stay inside an unrepresented ROM gap')
         require(rom[offset:offset+len(ring_packet)] == b'\xff'*len(ring_packet), 'Ring fixture overlaps known data')
         rom[offset:offset+len(ring_packet)] = ring_packet
+    if args.mode == 'factory-read':
+        from fixture_750d_properties import build
+        factory_record = next(r for r in parse_records(data) if r['number'] == 3)
+        factory_start = int(factory_record['payload_offset'], 16)
+        packets, property_values, property_metadata = build(
+            data[factory_start:factory_start+factory_record['bytes']], property_fixture == 'factory-remap')
+        for address, packet in packets:
+            require(any(int(hole['start'], 16) <= address and address+len(packet) <= int(hole['end_exclusive'], 16)
+                        for hole in coverage['holes']), 'Property fixture must stay inside a known ROM gap')
+            offset = address-0xfc000000
+            require(rom[offset:offset+len(packet)] == b'\xff'*len(packet), 'Property fixture overlaps known data')
+            rom[offset:offset+len(packet)] = packet
     (output / '750D/ROM1.BIN').write_bytes(rom)
     serial_data = bytearray(0x800000)
     if args.mode == 'serial-read':
@@ -232,6 +248,10 @@ def run(args):
     if args.mode == 'serial-read':
         report['synthetic_serial_flash'] = '8 MiB zeros except owned 64-byte pattern at offset 20000'
         report['serial_flash_sha256'] = digest(serial_data)
+    if args.mode == 'factory-read':
+        report['synthetic_rom_holes'] = 'FF except three explicitly artificial property packets listed below'
+        report['property_fixture'] = property_metadata
+        report['rom1_sha256'] = digest(rom)
     if args.mode == 'error-chain':
         report['ring_fixture'] = ring_fixture
         report['rom1_sha256'] = digest(rom)
@@ -292,7 +312,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain'):
+                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -316,7 +336,10 @@ def run(args):
                         if args.mode == 'error-chain':
                             from observe_750d_qemu_startup_error import observe
                             report['startup_error'] = observe(remote,output,ring_fixture == 'empty')
-                        if args.mode == 'serial-read':
+                        if args.mode == 'factory-read':
+                            from observe_750d_qemu_factory_read import observe
+                            report['factory_read'] = observe(remote, property_values, property_fixture == 'factory-remap')
+                        elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
                         else:
@@ -376,6 +399,8 @@ def run(args):
         report['limits'] = report.get('serial_read', {}).get('limits', 'Serial read experiment failed before observation.')
     if args.mode == 'error-chain':
         report['limits'] = report.get('startup_error', {}).get('limits', 'Startup error-chain experiment failed.')
+    if args.mode == 'factory-read':
+        report['limits'] = report.get('factory_read', {}).get('limits', 'Factory fixture experiment failed.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -385,9 +410,10 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read'), required=True)
     parser.add_argument('--sio-alignment', choices=('off', 'on'))
     parser.add_argument('--ring-fixture', choices=('absent', 'empty'))
+    parser.add_argument('--property-fixture', choices=('empty', 'factory-remap'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

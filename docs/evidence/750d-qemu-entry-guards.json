@@ -31,6 +31,30 @@
     {
       "case": "gap_new_fixture",
       "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "factory_no_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "factory_old_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "factory_bad_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "other_mode_property_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "factory_sio_flag",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "factory_ring_flag",
+      "rejected_before_emulator_start_and_asset_creation": true
     }
   ],
   "all_passed": true,

@@ -97,3 +97,7 @@ counterpart IDs for some later missing fields (`00060022`, `00060023`,
 does not establish equivalent semantics across property namespaces. Their
 consumers and expected sizes must be checked before constructing a virtual
 default-data fixture; no values from that scan were injected in these runs.
+
+A subsequent [declared virtual-package experiment](750d-qemu-factory-fixture.md)
+qualifies seven native reads and two first-word consumer stores. Its namespace
+remapping remains artificial and does not establish camera calibration.

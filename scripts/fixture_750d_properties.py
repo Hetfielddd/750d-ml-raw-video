@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Explicit PC-only namespace remapping, never recovered camera calibration."""
+import hashlib
+import struct
+
+FACTORY_SHA256 = '5b10b12e4830d567d3df5c771aab60e92f0d79df119661baaba937d9732e8575'
+MAPPING = {0x0206000a: 0x0006000a, 0x0206000b: 0x0006000b,
+           0x0206000c: 0x0006000c, 0x02060022: 0x00060022,
+           0x02060023: 0x00060023, 0x04010000: 0x00010000,
+           0x04010002: 0x00010002}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def factory_fields(data):
+    require(hashlib.sha256(data).hexdigest() == FACTORY_SHA256,
+            'Factory record identity mismatch')
+    fields = {}
+    offset = 16
+    end = 8 + struct.unpack_from('<I', data, 12)[0]
+    require(16 <= end <= len(data), 'Invalid factory package bounds')
+    while offset + 4 <= end:
+        group = struct.unpack_from('<I', data, offset)[0]
+        if group == 0xff0000:
+            return fields
+        require(offset + 8 <= end, 'Truncated factory group')
+        size = struct.unpack_from('<I', data, offset+4)[0]
+        require(12 <= size <= end-offset, 'Invalid factory group size')
+        inner = offset + 8
+        terminated = False
+        while inner + 4 <= offset + size:
+            leaf = struct.unpack_from('<I', data, inner)[0]
+            if leaf == 0xffff:
+                terminated = True
+                break
+            require(inner + 8 <= offset + size, 'Truncated factory leaf')
+            length = struct.unpack_from('<I', data, inner+4)[0]
+            require(8 <= length <= offset+size-inner, 'Invalid factory leaf size')
+            ident = group | leaf
+            require(ident not in fields, 'Duplicate factory property')
+            fields[ident] = (inner+8, data[inner+8:inner+length])
+            inner = (inner+length+3) & ~3
+        require(terminated, 'Missing factory leaf terminator')
+        offset = (offset+size+3) & ~3
+    raise ValueError('Missing factory group terminator')
+
+
+def packet(kind, values):
+    """Owned wrapper: groups use bits 16..23, leaves contain FULL property IDs."""
+    require(kind in (0x02000000, 0x04000000, 0x0b000000), 'Unsupported fixture namespace')
+    groups = {}
+    for ident, value in values.items():
+        require(ident & 0xff000000 == kind and ident & 0xffff != 0xffff,
+                'Property outside namespace or collides with terminator')
+        groups.setdefault(ident & 0xff0000, []).append((ident, value))
+    body = bytearray()
+    for group, entries in sorted(groups.items()):
+        payload = bytearray()
+        for ident, value in sorted(entries):
+            payload.extend(struct.pack('<II', ident, len(value)+8) + value)
+            payload.extend(bytes(-len(payload) % 4))
+        payload.extend(struct.pack('<I', 0xffff))
+        body.extend(struct.pack('<II', group, len(payload)+8) + payload)
+    body.extend(struct.pack('<I', 0xff0000))
+    package = struct.pack('<II', kind, len(body)+8) + body
+    return struct.pack('<II', 0xffff, len(package)+12) + package + struct.pack('<I', 0x1f000000)
+
+
+def build(factory, populated):
+    fields = factory_fields(factory)
+    values = {target: fields[source][1] for target, source in MAPPING.items()}
+    packets = [(address, packet(kind, {key: value for key, value in values.items()
+                                      if populated and key & 0xff000000 == kind}))
+               for address, kind in ((0xfd100000, 0x02000000),
+                                     (0xfd180000, 0x04000000),
+                                     (0xfd2e0000, 0x0b000000))]
+    metadata = {'choice': 'factory-remap' if populated else 'empty',
+                'recovered_camera_calibration': False,
+                'namespace_equivalence_proven': False,
+                'factory_record_sha256': FACTORY_SHA256,
+                'packets': [{'address': hex(address), 'bytes': len(data),
+                             'sha256': hashlib.sha256(data).hexdigest()}
+                            for address, data in packets],
+                'remapped_fields': [{'target_id': hex(target), 'source_id': hex(source),
+                                     'source_record_offset': hex(fields[source][0]),
+                                     'bytes': len(fields[source][1]),
+                                     'sha256': hashlib.sha256(fields[source][1]).hexdigest()}
+                                    for target, source in sorted(MAPPING.items())] if populated else []}
+    return packets, values, metadata
