@@ -1,0 +1,274 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Linux-only bounded QEMU application-entry experiment, NOT a camera boot.
+
+Explicit synthetic assets: FF ROM holes, zero serial flash and CF, poisoned RAM.
+Mode mpu additionally executes the project's synthetic MPU prelude. No camera
+firmware instruction is patched. Outputs must be new and outside this repository.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import resource
+import socket
+import struct
+import subprocess
+import time
+
+from audit_750d_qemu_inputs import audit
+from decrypt_750d_fir import parse_records
+
+FIXTURE_SHA256 = 'f028a622b677f5e4ed50b6b48cabe8d2bada6c15b5e439ac9a110d4b7504dba1'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class Remote:
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(2)
+        for _ in range(100):
+            try:
+                self.sock.connect(str(path))
+                return
+            except (FileNotFoundError, ConnectionRefusedError):
+                time.sleep(.02)
+        self.sock.close()
+        raise RuntimeError('GDB socket did not start')
+
+    def receive(self):
+        while True:
+            char = self.sock.recv(1)
+            if not char:
+                raise RuntimeError('GDB connection closed')
+            if char == b'$':
+                break
+        payload = bytearray()
+        while True:
+            char = self.sock.recv(1)
+            if not char:
+                raise RuntimeError('GDB connection closed')
+            if char == b'#':
+                break
+            payload.extend(char)
+        checksum = self.sock.recv(1) + self.sock.recv(1)
+        require(int(checksum, 16) == sum(payload) & 255, 'GDB checksum mismatch')
+        self.sock.sendall(b'+')
+        return payload.decode('ascii')
+
+    def command(self, command):
+        data = command.encode('ascii')
+        self.sock.sendall(b'$' + data + b'#' + f'{sum(data)&255:02x}'.encode('ascii'))
+        return self.receive()
+
+    def registers(self):
+        packet = bytes.fromhex(self.command('g'))
+        require(len(packet) == 168, 'Expected QEMU legacy ARM register packet')
+        return {'r0': hex(struct.unpack_from('<I', packet, 0)[0]),
+                'r1': hex(struct.unpack_from('<I', packet, 4)[0]),
+                'pc': hex(struct.unpack_from('<I', packet, 60)[0]),
+                'sp': hex(struct.unpack_from('<I', packet, 52)[0]),
+                'lr': hex(struct.unpack_from('<I', packet, 56)[0]),
+                'cpsr': hex(struct.unpack_from('<I', packet, 164)[0])}
+
+    def set_pc(self, address):
+        packet = bytearray.fromhex(self.command('g'))
+        require(len(packet) == 168, 'Unexpected register layout')
+        struct.pack_into('<I', packet, 60, address)
+        require(self.command('G' + packet.hex()) == 'OK', 'Register write failed')
+
+    def read(self, address, size):
+        data = bytearray()
+        for offset in range(0, size, 1024):
+            count = min(1024, size - offset)
+            part = bytes.fromhex(self.command(f'm{address+offset:x},{count:x}'))
+            require(len(part) == count, 'Short memory read')
+            data.extend(part)
+        return bytes(data)
+
+    def write(self, address, data):
+        for offset in range(0, len(data), 1024):
+            chunk = data[offset:offset+1024]
+            require(self.command(f'M{address+offset:x},{len(chunk):x}:' + chunk.hex()) == 'OK',
+                    'Memory write failed')
+
+    def until(self, address):
+        require(self.command(f'Z0,{address:x},2') == 'OK', 'Breakpoint setup failed')
+        try:
+            stop = self.command('c')
+        except TimeoutError:
+            self.sock.sendall(b'\x03')
+            self.receive()
+            raise RuntimeError(f'Timeout before {address:x}: {self.registers()}')
+        regs = self.registers()
+        require(stop.startswith('T05') and int(regs['pc'], 16) == address,
+                f'Unexpected stop: {stop} {regs}')
+        require(self.command(f'z0,{address:x},2') == 'OK', 'Breakpoint removal failed')
+        return regs
+
+
+def child_limits():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (8*1024*1024, 8*1024*1024))
+
+
+def run(args):
+    data = args.records.read_bytes()
+    coverage = audit(data)  # exact size/SHA plus internal container checks
+    main = next(r for r in parse_records(data) if r['number'] == 6)
+    start = int(main['payload_offset'], 16)
+    application = data[start:start+main['bytes']]
+    fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
+    require((args.mode == 'mpu') == (fixture is not None), 'mpu mode requires --mpu-fixture; reset forbids it')
+    if fixture is not None:
+        require(digest(fixture) == FIXTURE_SHA256, 'MPU fixture identity mismatch')
+    output = args.output.resolve()
+    require(not output.exists(), 'Output must be new')
+    require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
+            'Output must be outside this repository')
+    require(len(str(output / 'gdb.sock').encode()) < 100, 'Use a short Linux output path')
+    binary = args.qemu.resolve()
+    version = subprocess.run([str(binary), '--version'], check=True, timeout=5,
+                             capture_output=True, text=True).stdout.splitlines()[0]
+    output.mkdir(parents=True)
+    (output / '750D').mkdir()
+    rom = bytearray(b'\xff' * 0x2000000)
+    for record in coverage['mapped_records']:
+        r = next(r for r in parse_records(data) if r['number'] == record['number'])
+        offset, location = int(r['payload_offset'], 16), int(r['destination'], 16)-0xfc000000
+        rom[location:location+r['bytes']] = data[offset:offset+r['bytes']]
+    (output / '750D/ROM1.BIN').write_bytes(rom)
+    (output / '750D/SFDATA.BIN').write_bytes(b'\x00' * 0x800000)
+    (output / 'cf.img').write_bytes(b'\x00' * 0x100000)
+    # Decode the real entry literals, not replacement source/destination values.
+    words = struct.unpack_from('<11I', application, 0x104)
+    copies = []
+    for index in (1, 4, 7):
+        source, destination, end = words[index:index+3]
+        size = (end-destination+3) & ~3
+        require(0 < size < 0x100000 and 0xfe0a0000 <= source < source+size <= 0xfe0a0000+len(application),
+                'Unexpected startup relocation literals')
+        copies.append((source, destination, size))
+    bss_start, bss_end = words[9], words[10]
+    require(bss_start == 0x3a3a0 and bss_end == 0x8f994, 'Unexpected BSS literals')
+    report = {'mode': args.mode, 'qemu_version': version, 'qemu_sha256': digest(binary.read_bytes()),
+              'records_sha256': digest(data), 'normal_camera_boot': False,
+              'synthetic_rom_holes': 'FF', 'synthetic_serial_flash': '8 MiB zeros',
+              'synthetic_cf': '1 MiB zeros', 'initial_ram': 'QEMU zero reset',
+              'firmware_instructions_patched': False,
+              'initial_pc_override': hex(0x100000 if fixture else 0xfe0a0000),
+              'mpu_fixture_sha256': digest(fixture) if fixture else None,
+              'stages': [], 'passed': False, 'camera_accessed': False, 'raw_frame_acquired': False}
+    command = [str(binary), '-M', '750D', '-display', 'none', '-serial', 'file:'+str(output/'uart.log'),
+               '-monitor', 'none', '-S', '-gdb', 'unix:'+str(output/'gdb.sock')+',server,nowait',
+               '-no-user-config', '-nodefaults', '-drive', 'if=ide,format=raw,file='+str(output/'cf.img'),
+               '-d', 'guest_errors,unimp,int', '-D', str(output/'exceptions.log')]
+    remote = None
+    with (output/'stderr.log').open('w') as log:
+        proc = subprocess.Popen(command, stdout=log, stderr=log, preexec_fn=child_limits,
+                                env={**os.environ, 'QEMU_EOS_WORKDIR': str(output)})
+        try:
+            remote = Remote(output/'gdb.sock')
+            report['initial_registers'] = remote.registers()
+            require(report['initial_registers']['pc'] == '0xffffffff', 'Expected absent initial vector marker')
+            if fixture:
+                remote.write(0x100000, fixture)
+                for _, destination, size in copies:
+                    remote.write(destination, b'\xa5'*size)
+                remote.write(bss_start, b'\xa5'*(bss_end-bss_start))
+                report['initial_ram'] = 'Copy destinations and BSS poisoned A5; remaining QEMU zero reset'
+            remote.set_pc(0x100000 if fixture else 0xfe0a0000)
+            if fixture:
+                for address in (0xfe0a0000, 0xfe0ccfcc, 0xfe0a00a8, 0xfe0ccfec):
+                    report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
+                verified = []
+                for source, destination, size in copies:
+                    actual = remote.read(destination, size)
+                    expected = application[source-0xfe0a0000:source-0xfe0a0000+size]
+                    require(actual == expected, f'Native relocation mismatch at {destination:x}')
+                    verified.append({'source': hex(source), 'destination': hex(destination),
+                                     'bytes': size, 'sha256': digest(actual)})
+                require(remote.read(bss_start, bss_end-bss_start) == bytes(bss_end-bss_start),
+                        'Native BSS clear mismatch')
+                require(remote.read(0xfe0a0000, 0x130) == application[:0x130], 'Entry code changed')
+                report['verified_relocations'] = verified
+                report['bss_clear'] = {'start': hex(bss_start), 'bytes': bss_end-bss_start, 'verified': True}
+                report['entry_code_unchanged'] = True
+                regs = remote.until(0x80000f78)
+                report['stages'].append({'breakpoint': '0x80000f78', **regs})
+                require(regs['r1'] == '0xfe0cd215', 'Unexpected native init-task pointer')
+                params = struct.unpack('<30I', remote.read(int(regs['r0'], 16), 120))
+                names = ('sys_mem_start', 'sys_mem_len', 'user_mem_start', 'user_mem_len',
+                         'sys_objs_start', 'sys_objs_end', 'prio_max', 'task_max')
+                report['native_kernel_parameters'] = {name: hex(value) for name, value in zip(names, params)}
+                require(params[2] == 0x1cc400, 'Unexpected user memory start')
+                report['stages'].append({'breakpoint': '0xfe0cd214', **remote.until(0xfe0cd214)})
+                report['native_init_task_dispatched'] = True
+                for address in (0xfe0cd21c, 0xfe0cd230, 0xfe0cd248, 0xfe0cd256,
+                                0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
+                    report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
+                report['native_init_task_handoff_reached'] = True
+            else:
+                for step in range(160):
+                    require(remote.command('s').startswith('T05'), 'Unexpected step stop')
+                    regs = remote.registers()
+                    report['stages'].append({'step': step+1, **regs})
+                    if not 0xfe0a0000 <= int(regs['pc'], 16) < 0xfe0a0130:
+                        break
+                last = report['stages'][-1]
+                require(int(last['cpsr'], 16) & 31 == 0x17, 'Expected abort-mode negative control')
+                require(int(last['pc'], 16) < 0x38, 'Expected low-vector negative control')
+            report['passed'] = True
+        except Exception as error:
+            report['error'] = f'{type(error).__name__}: {error}'
+        finally:
+            if remote:
+                remote.sock.close()
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+    exceptions = (output/'exceptions.log').read_text()
+    report['prefetch_abort_observed'] = 'Prefetch Abort' in exceptions
+    if args.mode == 'reset':
+        report['passed'] &= 'IFSR 0xd IFAR 0xfe0a00a0' in exceptions
+    else:
+        report['passed'] &= not any(name in exceptions for name in ('Prefetch Abort', 'Data Abort', 'Undefined Instruction'))
+    report['irq_exceptions_observed'] = exceptions.count('Taking exception 5 [IRQ]')
+    report['limits'] = 'Explicit application-entry/MPU experiment, not reset boot or recovered MPU/cache state. '
+    report['limits'] += 'MPU mode stops at the init_task final handoff FE0CDD36 after native kernel/setup work. '
+    report['limits'] += 'No later startup/menu, ML, sensor, RAW ownership or real cache validation.'
+    (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--records', type=Path, required=True)
+    parser.add_argument('--qemu', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu'), required=True)
+    parser.add_argument('--mpu-fixture', type=Path)
+    args = parser.parse_args()
+    try:
+        report = run(args)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        parser.exit(2, f'{error}\n')
+    print(json.dumps(report, indent=2))
+    if not report['passed']:
+        parser.exit(1)
+
+
+if __name__ == '__main__':
+    main()

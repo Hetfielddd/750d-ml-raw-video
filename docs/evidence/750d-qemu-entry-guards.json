@@ -1,0 +1,30 @@
+{
+  "checks": [
+    {
+      "case": "mutated_records",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "short_records",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "mutated_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "reset_with_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "existing_output",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "repository_output",
+      "rejected_before_emulator_start_and_asset_creation": true
+    }
+  ],
+  "all_passed": true,
+  "camera_accessed": false
+}

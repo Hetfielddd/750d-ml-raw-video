@@ -1,0 +1,203 @@
+{
+  "mode": "mpu",
+  "qemu_version": "QEMU emulator version 4.2.1",
+  "qemu_sha256": "750ad77d065f961a1e7855be9e728347db1c3ac151b59e08902beaf504ef1691",
+  "records_sha256": "7df2f81d098cb27ce315c3e90c665f5d1f01e385cd0793afa237633dca02b644",
+  "normal_camera_boot": false,
+  "synthetic_rom_holes": "FF",
+  "synthetic_serial_flash": "8 MiB zeros",
+  "synthetic_cf": "1 MiB zeros",
+  "initial_ram": "Copy destinations and BSS poisoned A5; remaining QEMU zero reset",
+  "firmware_instructions_patched": false,
+  "initial_pc_override": "0x100000",
+  "mpu_fixture_sha256": "f028a622b677f5e4ed50b6b48cabe8d2bada6c15b5e439ac9a110d4b7504dba1",
+  "stages": [
+    {
+      "breakpoint": "0xfe0a0000",
+      "r0": "0xfe0a0000",
+      "r1": "0x0",
+      "pc": "0xfe0a0000",
+      "sp": "0x0",
+      "lr": "0x0",
+      "cpsr": "0x400001d3"
+    },
+    {
+      "breakpoint": "0xfe0ccfcc",
+      "r0": "0x48ed187d",
+      "r1": "0x0",
+      "pc": "0xfe0ccfcc",
+      "sp": "0x80000800",
+      "lr": "0xfe0a00a9",
+      "cpsr": "0x600001f3"
+    },
+    {
+      "breakpoint": "0xfe0a00a8",
+      "r0": "0xd2090000",
+      "r1": "0x1",
+      "pc": "0xfe0a00a8",
+      "sp": "0x80000800",
+      "lr": "0xfe0a00a9",
+      "cpsr": "0x200001f3"
+    },
+    {
+      "breakpoint": "0xfe0ccfec",
+      "r0": "0xfed9b688",
+      "r1": "0x8f994",
+      "pc": "0xfe0ccfec",
+      "sp": "0x80000800",
+      "lr": "0xfe0a00a9",
+      "cpsr": "0x600001f3"
+    },
+    {
+      "breakpoint": "0x80000f78",
+      "r0": "0x80000784",
+      "r1": "0xfe0cd215",
+      "pc": "0x80000f78",
+      "sp": "0x80000780",
+      "lr": "0xfe0cd063",
+      "cpsr": "0x1f3"
+    },
+    {
+      "breakpoint": "0xfe0cd214",
+      "r0": "0x0",
+      "r1": "0xfe0cd215",
+      "pc": "0xfe0cd214",
+      "sp": "0x2e9108",
+      "lr": "0x80001735",
+      "cpsr": "0x40000073"
+    },
+    {
+      "breakpoint": "0xfe0cd21c",
+      "r0": "0x1",
+      "r1": "0x4494",
+      "pc": "0xfe0cd21c",
+      "sp": "0x2e9100",
+      "lr": "0xfe0cd21d",
+      "cpsr": "0x73"
+    },
+    {
+      "breakpoint": "0xfe0cd230",
+      "r0": "0x80010",
+      "r1": "0x1149f4",
+      "pc": "0xfe0cd230",
+      "sp": "0x2e9100",
+      "lr": "0xfe0cd21d",
+      "cpsr": "0x20000073"
+    },
+    {
+      "breakpoint": "0xfe0cd248",
+      "r0": "0x0",
+      "r1": "0x60000053",
+      "pc": "0xfe0cd248",
+      "sp": "0x2e9100",
+      "lr": "0xfe0cd249",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd256",
+      "r0": "0x0",
+      "r1": "0x1",
+      "pc": "0xfe0cd256",
+      "sp": "0x2e9100",
+      "lr": "0x800020af",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd264",
+      "r0": "0x0",
+      "r1": "0x1b0",
+      "pc": "0xfe0cd264",
+      "sp": "0x2e9100",
+      "lr": "0xfe1323c1",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd274",
+      "r0": "0x0",
+      "r1": "0x1",
+      "pc": "0xfe0cd274",
+      "sp": "0x2e9100",
+      "lr": "0x800020af",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd284",
+      "r0": "0x0",
+      "r1": "0xa0009",
+      "pc": "0xfe0cd284",
+      "sp": "0x2e9100",
+      "lr": "0x8000203f",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd292",
+      "r0": "0x0",
+      "r1": "0x42358",
+      "pc": "0xfe0cd292",
+      "sp": "0x2e9100",
+      "lr": "0x8000203f",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cdd36",
+      "r0": "0x0",
+      "r1": "0x8f950",
+      "pc": "0xfe0cdd36",
+      "sp": "0x2e9108",
+      "lr": "0x80001735",
+      "cpsr": "0x60000073"
+    }
+  ],
+  "passed": true,
+  "camera_accessed": false,
+  "raw_frame_acquired": false,
+  "initial_registers": {
+    "r0": "0x0",
+    "r1": "0x0",
+    "pc": "0xffffffff",
+    "sp": "0x0",
+    "lr": "0x0",
+    "cpsr": "0x400001d3"
+  },
+  "verified_relocations": [
+    {
+      "source": "0xfed58b7c",
+      "destination": "0x0",
+      "bytes": 15692,
+      "sha256": "90c3e94cbc0c0d52a9373a94b4bb5b661c0c2a1922e19226f27e5e03600cc3d6"
+    },
+    {
+      "source": "0xfed5c8c8",
+      "destination": "0x80000800",
+      "bytes": 35360,
+      "sha256": "316cd710d9e0dfb6213df093ea7f131d600d28a353bf12aa0d9f7e7845bfd4db"
+    },
+    {
+      "source": "0xfed652e8",
+      "destination": "0x4000",
+      "bytes": 222112,
+      "sha256": "ee8de177782dc192d9247e39c6d335bd07981aa3c1b6975058a4d494b6915222"
+    }
+  ],
+  "bss_clear": {
+    "start": "0x3a3a0",
+    "bytes": 349684,
+    "verified": true
+  },
+  "entry_code_unchanged": true,
+  "native_kernel_parameters": {
+    "sys_mem_start": "0x2e8000",
+    "sys_mem_len": "0xe4000",
+    "user_mem_start": "0x1cc400",
+    "user_mem_len": "0x1149f4",
+    "sys_objs_start": "0x2e0df4",
+    "sys_objs_end": "0x2e8000",
+    "prio_max": "0x22",
+    "task_max": "0x77"
+  },
+  "native_init_task_dispatched": true,
+  "native_init_task_handoff_reached": true,
+  "prefetch_abort_observed": false,
+  "irq_exceptions_observed": 1,
+  "limits": "Explicit application-entry/MPU experiment, not reset boot or recovered MPU/cache state. MPU mode stops at the init_task final handoff FE0CDD36 after native kernel/setup work. No later startup/menu, ML, sensor, RAW ownership or real cache validation."
+}

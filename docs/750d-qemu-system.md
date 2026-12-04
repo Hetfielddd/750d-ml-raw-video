@@ -96,6 +96,11 @@ observed input failure, not a boot, serial-flash test, or firmware crash.
 
 ## Next meaningful acceptance
 
+An explicit [application-entry experiment](750d-qemu-entry.md) now reaches the
+native initial-task handoff with supplied MPU/device-data fixtures. It validates the
+actual three startup copies and BSS clear, while retaining every normal-boot
+and physical-camera limitation below.
+
 First establish a correctly sourced startup path and the required memory
 contents; then observe a complete native startup in QEMU. Any deliberately
 shortened application-entry experiment must separately document omitted boot

@@ -9,7 +9,10 @@ The [QEMU system-emulation review](750d-qemu-system.md) now identifies a concret
 normal-startup blocker: the update omits the initial PC word at `FC000000`, and
 the required 8 MiB serial-flash image has not been reconstructed. The read-only
 audit distinguishes known ROM intervals from gaps; it creates no substitute
-flash images. This does not close a RAW milestone.
+flash images. A separate [explicit application-entry experiment](750d-qemu-entry.md)
+uses private synthetic assets and an MPU fixture: native startup copies/BSS
+checks pass, kernel setup dispatches the original initial task, and that task
+reaches its final native startup handoff. This is not a normal boot or a closed RAW milestone.
 
 See the [eight-milestone roadmap](roadmap.md): three PC preparation milestones complete, two target research milestones partial, three camera-integration/recording milestones not complete. Five milestones remain open; this count is not a percentage of effort or an ETA.
 
