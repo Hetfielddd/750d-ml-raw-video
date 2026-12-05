@@ -7,7 +7,7 @@ from observe_750d_qemu_properties import current_task, registers, require, until
 from observe_750d_qemu_startup_wait import words, task_name
 
 
-def observe(remote, seeded):
+def observe(remote, seeded, runtime_values=None):
     remote.until(0xfe17d74a)
     entry, owner = registers(remote), current_task(remote)
     require(task_name(remote, owner) == 'Startup' and entry[1] == 4 and
@@ -84,8 +84,12 @@ def observe(remote, seeded):
             lookup, lookup_owner = registers(remote), current_task(remote)
             if lookup[0] == 0x02000002 and lookup[14] & ~1 == 0xfe15b276:
                 failed, other = until_task(remote, 0xfe15b276, lookup_owner, lookup[13])
-                require(failed[0] == 1 and task_name(remote, lookup_owner) == 'PropMgr',
+                require(failed[0] == (0 if runtime_values is not None else 1) and
+                        task_name(remote, lookup_owner) == 'PropMgr',
                         'Unexpected next property-consumer boundary')
+                if runtime_values is not None:
+                    from observe_750d_qemu_picture_runtime import observe as observe_runtime
+                    return observe_runtime(remote, lookup, failed, report, runtime_values)
                 # Failed output pointer/length are undefined. Never dereference them.
                 report['next_missing_property'] = {'id': hex(lookup[0]), 'native_result': hex(failed[0]),
                                                    'caller': '0xfe15b276', 'task': hex(lookup_owner),

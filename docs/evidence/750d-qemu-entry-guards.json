@@ -33,6 +33,22 @@
       "rejected_before_emulator_start_and_asset_creation": true
     },
     {
+      "case": "picture_wrong_properties",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "other_mode_runtime_properties",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "picture_cold_line",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "picture_no_line_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "handshake_empty_properties",
       "rejected_before_emulator_start_and_asset_creation": true
     },

@@ -77,6 +77,10 @@ success. Nor does the similar factory ID `00000002` justify copying its payload
 into this runtime namespace; the consumer's expected meaning/type must be
 established first. This is the next data-contract target.
 
+A subsequent [owned-runtime experiment](750d-qemu-runtime-consumer.md) qualifies
+four local consumer inputs and the actual return of the next Startup callback.
+It uses declared test values, not a claimed recovery of the missing camera data.
+
 No execution of the next Startup phase, GUI, Magic Lantern, sensor frame or RAW
 recording is claimed. The preceding missing-package and optional-property
 findings remain valid for their own controls. The RAW backend stays disabled;

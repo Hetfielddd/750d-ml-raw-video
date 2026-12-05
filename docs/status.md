@@ -2,12 +2,11 @@
 
 Last updated: December 5, 2026.
 
-The property-ready QEMU gate now has a controlled release: an explicitly
-artificial initial peripheral line level enables the original request/reply
-exchange with QEMU's generic peer. Canon's own callback clears dependency bit 2
-and publishes readiness. A later getter for `02000002` still fails; execution
-stops before its unchecked pointer use. No next-phase/GUI/RAW success is claimed.
-[Native virtual-peer handshake](750d-qemu-mpu-handshake.md).
+The controlled virtual-peer handshake now feeds four owned runtime settings
+through their original consumer. Startup callback index 1 enters and returns
+natively; the next bounded queue wait retains dependency bit `10` hex. These
+are explicit virtual inputs, not recovered camera settings/calibration. Complete
+boot, GUI, ML and RAW remain unachieved. [Runtime consumer and next wait](750d-qemu-runtime-consumer.md).
 [Checked source branches remain unchanged](external-review-2026-12-05.md).
 
 The PC-only QEMU startup experiment now compares empty and explicitly remapped

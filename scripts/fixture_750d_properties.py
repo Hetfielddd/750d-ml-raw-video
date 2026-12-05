@@ -69,15 +69,24 @@ def packet(kind, values):
     return struct.pack('<II', 0xffff, len(package)+12) + package + struct.pack('<I', 0x1f000000)
 
 
-def build(factory, populated):
+def runtime_fields():
+    """Owned examples for the reviewed consumer, not Canon camera defaults."""
+    return {0x02000002: struct.pack('<I', 3), 0x02050019: bytes(8),
+            0x0205001a: bytes(4), 0x02050036: bytes(4)}
+
+
+def build(factory, populated, runtime=False):
+    require(not runtime or populated, 'Runtime fixture requires populated virtual packages')
     fields = factory_fields(factory)
     values = {target: fields[source][1] for target, source in MAPPING.items()}
+    if runtime:
+        values.update(runtime_fields())
     packets = [(address, packet(kind, {key: value for key, value in values.items()
                                       if populated and key & 0xff000000 == kind}))
                for address, kind in ((0xfd100000, 0x02000000),
                                      (0xfd180000, 0x04000000),
                                      (0xfd2e0000, 0x0b000000))]
-    metadata = {'choice': 'factory-remap' if populated else 'empty',
+    metadata = {'choice': 'runtime-neutral' if runtime else 'factory-remap' if populated else 'empty',
                 'recovered_camera_calibration': False,
                 'namespace_equivalence_proven': False,
                 'factory_record_sha256': FACTORY_SHA256,
@@ -89,4 +98,8 @@ def build(factory, populated):
                                      'bytes': len(fields[source][1]),
                                      'sha256': hashlib.sha256(fields[source][1]).hexdigest()}
                                     for target, source in sorted(MAPPING.items())] if populated else []}
+    if runtime:
+        metadata['owned_runtime_fields'] = [{'id': hex(ident), 'bytes': len(value),
+                                             'hex': value.hex(), 'camera_default_proven': False}
+                                            for ident, value in sorted(runtime_fields().items())]
     return packets, values, metadata

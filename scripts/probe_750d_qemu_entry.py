@@ -170,7 +170,7 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake') else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     alignment = getattr(args, 'sio_alignment', None)
     require(alignment in (None, 'off', 'on'), 'Unsupported SIO alignment choice')
@@ -181,15 +181,18 @@ def run(args):
     require((args.mode == 'error-chain') == (ring_fixture is not None),
             'error-chain requires --ring-fixture; other modes forbid it')
     property_fixture = getattr(args, 'property_fixture', None)
-    require(property_fixture in (None, 'empty', 'factory-remap'), 'Unsupported property fixture choice')
-    require((args.mode in ('factory-read', 'startup-wait', 'mpu-handshake')) == (property_fixture is not None),
-            'factory-read/startup-wait/mpu-handshake requires --property-fixture; other modes forbid it')
+    require(property_fixture in (None, 'empty', 'factory-remap', 'runtime-neutral'), 'Unsupported property fixture choice')
+    require((args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime')) == (property_fixture is not None),
+            'Property experiment requires --property-fixture; other modes forbid it')
+    require((args.mode == 'picture-runtime') == (property_fixture == 'runtime-neutral'),
+            'picture-runtime requires runtime-neutral; other modes forbid it')
     require(args.mode != 'mpu-handshake' or property_fixture == 'factory-remap',
             'mpu-handshake requires factory-remap property fixture')
     line_choice = getattr(args, 'mpu_line_fixture', None)
     require(line_choice in (None, 'absent', 'high'), 'Unsupported MPU line fixture choice')
-    require((args.mode == 'mpu-handshake') == (line_choice is not None),
-            'mpu-handshake requires --mpu-line-fixture; other modes forbid it')
+    require((args.mode in ('mpu-handshake', 'picture-runtime')) == (line_choice is not None),
+            'Handshake experiment requires --mpu-line-fixture; other modes forbid it')
+    require(args.mode != 'picture-runtime' or line_choice == 'high', 'picture-runtime requires high MPU line fixture')
     line_path = getattr(args, 'mpu_line_prelude', None)
     require((line_choice == 'high') == (line_path is not None),
             'Only high MPU line fixture requires --mpu-line-prelude')
@@ -220,12 +223,13 @@ def run(args):
                     for hole in coverage['holes']), 'Ring fixture must stay inside an unrepresented ROM gap')
         require(rom[offset:offset+len(ring_packet)] == b'\xff'*len(ring_packet), 'Ring fixture overlaps known data')
         rom[offset:offset+len(ring_packet)] = ring_packet
-    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake'):
+    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'):
         from fixture_750d_properties import build
         factory_record = next(r for r in parse_records(data) if r['number'] == 3)
         factory_start = int(factory_record['payload_offset'], 16)
         packets, property_values, property_metadata = build(
-            data[factory_start:factory_start+factory_record['bytes']], property_fixture == 'factory-remap')
+            data[factory_start:factory_start+factory_record['bytes']], property_fixture != 'empty',
+            runtime=args.mode == 'picture-runtime')
         for address, packet in packets:
             require(any(int(hole['start'], 16) <= address and address+len(packet) <= int(hole['end_exclusive'], 16)
                         for hole in coverage['holes']), 'Property fixture must stay inside a known ROM gap')
@@ -261,11 +265,11 @@ def run(args):
     if args.mode == 'serial-read':
         report['synthetic_serial_flash'] = '8 MiB zeros except owned 64-byte pattern at offset 20000'
         report['serial_flash_sha256'] = digest(serial_data)
-    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake'):
+    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'):
         report['synthetic_rom_holes'] = 'FF except three explicitly artificial property packets listed below'
         report['property_fixture'] = property_metadata
         report['rom1_sha256'] = digest(rom)
-    if args.mode == 'mpu-handshake':
+    if args.mode in ('mpu-handshake', 'picture-runtime'):
         report['mpu_line_fixture'] = {'choice': line_choice,
                                       'prelude_sha256': digest(line_prelude) if line_prelude else None,
                                       'owned_initial_mmio_write': {'address': '0xd20b0884', 'value': '0x10000'}
@@ -333,7 +337,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake'):
+                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -366,6 +370,9 @@ def run(args):
                         elif args.mode == 'mpu-handshake':
                             from observe_750d_qemu_mpu_handshake import observe
                             report['mpu_handshake'] = observe(remote, line_choice == 'high')
+                        elif args.mode == 'picture-runtime':
+                            from observe_750d_qemu_mpu_handshake import observe
+                            report['picture_runtime'] = observe(remote, True, property_values)
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
@@ -434,6 +441,8 @@ def run(args):
         report['limits'] = report.get('startup_wait', {}).get('limits', 'Startup wait experiment failed.')
     if args.mode == 'mpu-handshake':
         report['limits'] = report.get('mpu_handshake', {}).get('limits', 'MPU handshake experiment failed.')
+    if args.mode == 'picture-runtime':
+        report['limits'] = report.get('picture_runtime', {}).get('limits', 'Runtime property experiment failed.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -443,10 +452,10 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'), required=True)
     parser.add_argument('--sio-alignment', choices=('off', 'on'))
     parser.add_argument('--ring-fixture', choices=('absent', 'empty'))
-    parser.add_argument('--property-fixture', choices=('empty', 'factory-remap'))
+    parser.add_argument('--property-fixture', choices=('empty', 'factory-remap', 'runtime-neutral'))
     parser.add_argument('--mpu-line-fixture', choices=('absent', 'high'))
     parser.add_argument('--mpu-line-prelude', type=Path)
     parser.add_argument('--mpu-fixture', type=Path)
