@@ -1,0 +1,19 @@
+--- a/hw/eos/mpu.c
++++ b/hw/eos/mpu.c
+@@ -1245,6 +1245,16 @@
+         MPU_EPRINTF("FIXME: using generic MPU spells for %s.\n", eos_state->model->name);
+         mpu_init_spells = mpu_init_spells_generic;
+         mpu_init_spell_count = COUNT(mpu_init_spells_generic);
++        /* Owned PC-only video-mode peer fixture, not a 750D capture. */
++        const char *movie_fixture = getenv("QEMU_EOS_750D_MOVIE_FIXTURE");
++        if (movie_fixture && !strcmp(movie_fixture, "1") &&
++            !strcmp(eos_state->model->name, MODEL_NAME_750D))
++        {
++            static const uint16_t movie_reply[] = { 0x26, 0x23, 0x01, 0x4e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0xc4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
++            memcpy(mpu_init_spells_generic[0].out_spells[2], movie_reply, sizeof(movie_reply));
++            mpu_init_spells_generic[0].out_spells[3][0] = 0;
++            MPU_EPRINTF("Owned 750D video-mode peer fixture enabled.\n");
++        }
+         /* how to get them: http://magiclantern.fm/forum/index.php?topic=2864.msg166938#msg166938 */
+     }
+ 

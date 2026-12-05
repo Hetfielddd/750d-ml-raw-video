@@ -216,6 +216,13 @@ def run(args):
     movie_source = getattr(args, 'movie_source', False)
     require(not movie_source or storage_choice == 'zero',
             'Movie source observation requires the zero storage observation')
+    movie_ingress = getattr(args, 'movie_ingress', None)
+    require(movie_ingress in (None, 'absent', 'zero'), 'Unsupported movie ingress control')
+    require(movie_ingress is None or (storage_choice == 'zero' and not movie_source),
+            'Movie ingress requires zero storage and forbids movie-source')
+    if movie_ingress is not None:
+        from observe_750d_qemu_movie_ingress import PEER_SHA256
+        require(digest(args.qemu.read_bytes()) == PEER_SHA256, 'Movie peer binary identity mismatch')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -247,7 +254,7 @@ def run(args):
         packets, property_values, property_metadata = build(
             data[factory_start:factory_start+factory_record['bytes']], property_fixture != 'empty',
             runtime=args.mode in ('picture-runtime', 'file-manager'), file_number=number_choice == 'zero',
-            storage=storage_choice == 'zero')
+            storage=storage_choice == 'zero', movie_system=movie_ingress == 'zero')
         for address, packet in packets:
             require(any(int(hole['start'], 16) <= address and address+len(packet) <= int(hole['end_exclusive'], 16)
                         for hole in coverage['holes']), 'Property fixture must stay inside a known ROM gap')
@@ -320,6 +327,8 @@ def run(args):
         # Prevent a surrounding shell setting from silently altering any baseline.
         environment.pop('QEMU_EOS_750D_SIO_ALIGNMENT', None)
         environment.pop('QEMU_EOS_750D_MOVIE_FIXTURE', None)
+        if movie_ingress is not None:
+            environment['QEMU_EOS_750D_MOVIE_FIXTURE'] = '1'
         if args.mode == 'serial-read':
             environment['QEMU_EOS_750D_SIO_ALIGNMENT'] = '1' if alignment == 'on' else '0'
         proc = subprocess.Popen(command, stdout=log, stderr=log, preexec_fn=child_limits, env=environment)
@@ -385,10 +394,14 @@ def run(args):
                         report['native_mapper_returned'] = True
                         report['native_address_map'] = native_memory_map(remote, application)
                         movie_created = None
-                        if movie_source:
+                        if movie_source or movie_ingress is not None:
                             from observe_750d_qemu_movie_source import creation
                             movie_created = creation(remote)
                             report['movie_source_creation'] = movie_created
+                        ingress_observer = None
+                        if movie_ingress is not None:
+                            from observe_750d_qemu_movie_ingress import MovieIngress
+                            ingress_observer = MovieIngress(remote, movie_ingress)
                         if args.mode == 'properties':
                             from observe_750d_qemu_properties import observe
                             report['property_sources'] = observe(remote)
@@ -411,9 +424,19 @@ def run(args):
                             from observe_750d_qemu_mpu_handshake import observe
                             from observe_750d_qemu_file_manager import observe as observe_fm
                             def phase_hook(remote, runtime, owner, dispatch, descriptor):
+                                if ingress_observer is not None:
+                                    runtime['native_handshake']['peer_reply_source'] = 'Generic peer plus explicit owned movie packet'
+                                    result = ingress_observer.finish(movie_created)
+                                    result['native_runtime_before_movie'] = runtime
+                                    return result
                                 return observe_fm(remote, runtime, owner, dispatch, descriptor, output, sd_choice,
                                                   number_choice == 'zero', storage_choice, movie_created)
                             report['file_manager'] = observe(remote, True, property_values, phase_hook=phase_hook)
+                            if movie_ingress is not None:
+                                report['file_manager']['peer_reply_source'] = 'Generic peer plus explicit owned movie packet'
+                                report['movie_ingress_fixture'] = {'choice': movie_ingress,
+                                    'peer_binary_sha256': PEER_SHA256, 'camera_capture': False,
+                                    'patch': 'experimental/qemu_750d_movie_peer.patch'}
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
@@ -510,6 +533,7 @@ def main():
     parser.add_argument('--file-number-fixture', choices=('absent', 'zero'))
     parser.add_argument('--storage-fixture', choices=('absent', 'zero'))
     parser.add_argument('--movie-source', action='store_true')
+    parser.add_argument('--movie-ingress', choices=('absent', 'zero'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

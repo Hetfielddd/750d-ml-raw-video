@@ -2,7 +2,9 @@
 
 December 5, 2026. PC-only. This follows the remaining `0x20000` dependency
 after the [initial FileMgr notification](750d-qemu-file-numbering.md).
-**The resource callback and full Startup have not completed.** No FIO file
+**In this unchanged-peer control, the resource callback remains pending.** A
+subsequent [owned-peer movie update](750d-qemu-movie-ingress.md) clears it and
+reaches the next Startup SD-input check. Full Startup remains incomplete. No FIO file
 write/readback, capture preparation or RAW recording is established.
 
 ## Publication and propagation

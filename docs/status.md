@@ -2,11 +2,18 @@
 
 Last updated: December 5, 2026.
 
+The explicit owned-peer movie experiment now updates the original movie property
+and clears the RscMgr Startup dependency through its native notifier. The paired
+absent-field control retains the old descriptor-derived default. Startup then
+reaches callback index 3 and stops before an SD input-pin assertion body. Full
+boot, FIO write/readback and RAW remain unverified.
+[Movie update and resource readiness](750d-qemu-movie-ingress.md).
+
 The unsupported estimated-size scalar is now traced from an original default
 copy spanning adjacent MPU descriptor words, through the video-mode event and
 native resource wrappers to the rejection. It is not a measured frame rate.
-The original default still needs a qualified update; no blocker bypass is
-present. [Movie-input source](750d-qemu-movie-source.md).
+The unchanged generic-peer control retains that default; the separate owned-peer
+update is qualified above. [Movie-input source](750d-qemu-movie-source.md).
 
 Native SD metadata now has a paired propagation experiment: owned storage fields
 allow the actual 2048-byte cluster value to reach RscMgr and satisfy its local

@@ -1,12 +1,15 @@
 # First real frame: current readiness and smallest useful experiment
 
-Reviewed December 3, 2026. Target: Canon EOS 750D firmware 1.1.0. No sensor frame has been acquired. Camera and SD testing remain outside the owner's current PC-only authorization.
+Reviewed December 5, 2026. Target: Canon EOS 750D firmware 1.1.0. No sensor frame has been acquired. Camera and SD testing remain outside the owner's current PC-only authorization.
 
 ## What is usable now
 
 For broader PC execution, see the [QEMU system-emulation review](750d-qemu-system.md).
 The existing 750D machine model needs startup data absent from our update records;
 its availability does not establish a complete firmware boot or a sensor model.
+The explicit [movie-peer experiment](750d-qemu-movie-ingress.md) now clears the
+native resource-ready dependency and reaches a later SD input-pin check. It
+provides no sensor image or full-boot evidence.
 The separate [fixture-based application entry](750d-qemu-entry.md) now reaches
 the native initial-task handoff after verified startup relocation, kernel dispatch
 and early service setup;

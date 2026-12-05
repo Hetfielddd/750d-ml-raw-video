@@ -1,6 +1,22 @@
 {
   "checks": [
     {
+      "case": "movie_ingress_bad_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "movie_ingress_other_mode",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "movie_ingress_conflicting_source",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "movie_ingress_wrong_binary",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "movie_source_without_storage",
       "rejected_before_emulator_start_and_asset_creation": true
     },

@@ -1,8 +1,10 @@
 # Source of the unsupported movie-size input
 
 December 5, 2026. PC-only. This identifies the origin of the `0x51` scalar in
-the [resource-manager rejection](750d-qemu-resource-readiness.md). The blocker
-is **not fixed**: resource readiness, FIO write/readback and RAW remain unverified.
+the [resource-manager rejection](750d-qemu-resource-readiness.md) in the unchanged
+generic-peer control. A subsequent [owned-peer update](750d-qemu-movie-ingress.md)
+now clears resource readiness in its declared synthetic environment. Full boot,
+FIO write/readback and RAW remain unverified.
 
 ## Original initialization and copy
 
@@ -67,6 +69,11 @@ It does not claim a complete 750D peer model.
 A private experiment added an owned movie-mode peripheral reply. The packet
 reached the original ingress, including a variant declaring exactly 32 payload
 bytes, but did not replace the default registry value or resolve the blocker.
-Those modified binaries and the unqualified patch are not part of the accepted
-stand or a working fix. The next task is to qualify the native update/decoding
-path and its prerequisites before changing virtual settings.
+Those early runs did not qualify the update prerequisite and were not accepted
+as a fix. The subsequent paired experiment below qualifies the prerequisite
+using the declared owned peer; this source-only control remains unchanged.
+
+The subsequent [movie-ingress comparison](750d-qemu-movie-ingress.md) identifies
+the special receive path and its missing system-property prerequisite. It
+supersedes the open update-path question above and publishes the owned peer
+patch with explicit isolation and binary identity checks.
