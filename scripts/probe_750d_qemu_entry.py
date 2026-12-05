@@ -204,6 +204,10 @@ def run(args):
     require(sd_choice in (None, 'absent', 'blank', 'fat16'), 'Unsupported SD fixture choice')
     require((args.mode == 'file-manager') == (sd_choice is not None),
             'file-manager requires --sd-fixture; other modes forbid it')
+    number_choice = getattr(args, 'file_number_fixture', None)
+    require(number_choice in (None, 'absent', 'zero'), 'Unsupported file numbering fixture choice')
+    require(number_choice is None or args.mode == 'file-manager',
+            'File numbering fixture is only supported in file-manager mode')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -234,7 +238,7 @@ def run(args):
         factory_start = int(factory_record['payload_offset'], 16)
         packets, property_values, property_metadata = build(
             data[factory_start:factory_start+factory_record['bytes']], property_fixture != 'empty',
-            runtime=args.mode in ('picture-runtime', 'file-manager'))
+            runtime=args.mode in ('picture-runtime', 'file-manager'), file_number=number_choice == 'zero')
         for address, packet in packets:
             require(any(int(hole['start'], 16) <= address and address+len(packet) <= int(hole['end_exclusive'], 16)
                         for hole in coverage['holes']), 'Property fixture must stay inside a known ROM gap')
@@ -392,7 +396,8 @@ def run(args):
                             from observe_750d_qemu_mpu_handshake import observe
                             from observe_750d_qemu_file_manager import observe as observe_fm
                             def phase_hook(remote, runtime, owner, dispatch, descriptor):
-                                return observe_fm(remote, runtime, owner, dispatch, descriptor, output, sd_choice)
+                                return observe_fm(remote, runtime, owner, dispatch, descriptor, output, sd_choice,
+                                                  number_choice == 'zero')
                             report['file_manager'] = observe(remote, True, property_values, phase_hook=phase_hook)
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
@@ -487,6 +492,7 @@ def main():
     parser.add_argument('--mpu-line-fixture', choices=('absent', 'high'))
     parser.add_argument('--mpu-line-prelude', type=Path)
     parser.add_argument('--sd-fixture', choices=('absent', 'blank', 'fat16'))
+    parser.add_argument('--file-number-fixture', choices=('absent', 'zero'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

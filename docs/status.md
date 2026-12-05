@@ -2,12 +2,12 @@
 
 Last updated: December 5, 2026.
 
-The pending `10` dependency is now traced to a native FileMgr callback
-registration and its later replacement, identified with a write watchpoint.
-Three virtual-SD controls distinguish no card, a blank file and an owned FAT16
-volume; original firmware identifies the formatted card and maps/attaches its
-filesystem. The Startup gate remains unresolved; catalog completion, FIO
-write/readback, GUI, ML and RAW are unverified. [FileMgr and virtual SD](750d-qemu-file-manager.md).
+The initial FileMgr `0x10` dependency now clears through the original property
+handler and callback when an opt-in owned numbering scalar is present. Paired
+FAT16 runs distinguish the absent field (pending `0x20010`) from owned zero
+(pending `0x20000`); the other inputs match. This is a synthetic setting, not a
+recovered camera default. Complete Startup, catalog completion, FIO write/readback,
+GUI, ML and RAW remain unverified. [Native numbering notification](750d-qemu-file-numbering.md).
 [Checked source branches remain unchanged](external-review-2026-12-05.md).
 
 The PC-only QEMU startup experiment now compares empty and explicitly remapped

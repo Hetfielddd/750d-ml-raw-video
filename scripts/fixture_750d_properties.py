@@ -75,12 +75,15 @@ def runtime_fields():
             0x0205001a: bytes(4), 0x02050036: bytes(4)}
 
 
-def build(factory, populated, runtime=False):
+def build(factory, populated, runtime=False, file_number=False):
     require(not runtime or populated, 'Runtime fixture requires populated virtual packages')
+    require(not file_number or runtime, 'File numbering fixture requires runtime values')
     fields = factory_fields(factory)
     values = {target: fields[source][1] for target, source in MAPPING.items()}
     if runtime:
         values.update(runtime_fields())
+    if file_number:
+        values[0x02040008] = bytes(4)
     packets = [(address, packet(kind, {key: value for key, value in values.items()
                                       if populated and key & 0xff000000 == kind}))
                for address, kind in ((0xfd100000, 0x02000000),
@@ -102,4 +105,8 @@ def build(factory, populated, runtime=False):
         metadata['owned_runtime_fields'] = [{'id': hex(ident), 'bytes': len(value),
                                              'hex': value.hex(), 'camera_default_proven': False}
                                             for ident, value in sorted(runtime_fields().items())]
+    metadata['file_number_fixture'] = {'choice': 'zero' if file_number else 'absent',
+                                       'id': '0x2040008', 'bytes': 4,
+                                       'hex': '00000000' if file_number else None,
+                                       'camera_default_proven': False}
     return packets, values, metadata

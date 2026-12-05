@@ -8,6 +8,7 @@ See [first-frame readiness](docs/first-frame-readiness.md) for what still preven
 
 ## Current progress
 
+- The initial FileMgr readiness dependency now clears natively with one explicitly owned numbering property. A paired FAT16 control retains the old dependency when that field is absent. Another Startup dependency remains; this is not file-write or RAW evidence. [FileMgr numbering notification](docs/750d-qemu-file-numbering.md).
 - The copy wrapper's class-8 cache path now has checked source/destination/descriptor operands across explicit unexecuted CP15 writes. Four cases qualify the 16 KiB branch threshold, 32-byte range coverage and fixed 256-byte descriptor-block maintenance request. Live primary attributes and cache effects remain unverified. [Cache operands](docs/750d-copy-cache.md).
 - In the isolated empty-registry fixture, HEAD2 event 5 crosses actual primary FIFO enqueue/dequeue into the EVF worker without a supplied receive pointer. The native task route reaches state 5 / event 5 outside IRQ context, where a separate candidate-copy request reaches preparation. Sensor-frame ownership and the copy interval remain unverified. [EVF task context](docs/750d-evf-task-context.md).
 - The actual primary IRQ flag lifecycle now feeds copy-wrapper admission: requests are rejected while outer/nested IRQ context remains active; after the native outer flag clear, the same request reaches controller preparation. The live EVF hook context and safe source lifetime remain unverified. [Copy context](docs/750d-copy-context.md).

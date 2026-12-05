@@ -5,6 +5,10 @@ the [runtime-consumer experiment](750d-qemu-runtime-consumer.md) into the origin
 FileMgr registration. It also adds a reproducible virtual SD input. No physical
 camera, card, disk partition or existing image is formatted or accessed.
 
+Follow-up: an [opt-in owned numbering property](750d-qemu-file-numbering.md)
+now qualifies the original initial `0x10` notification. The absent-field controls
+below retain their original meaning; the full Startup gate remains unresolved.
+
 ## Registration and the actual writer
 
 Startup calls `FE541428` from `FE0CEB90`. The observer checks the same task and
