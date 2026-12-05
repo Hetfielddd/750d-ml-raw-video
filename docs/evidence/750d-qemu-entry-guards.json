@@ -1,6 +1,14 @@
 {
   "checks": [
     {
+      "case": "movie_source_without_storage",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "movie_source_absent_storage",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "other_mode_storage_fixture",
       "rejected_before_emulator_start_and_asset_creation": true
     },

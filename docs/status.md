@@ -2,6 +2,12 @@
 
 Last updated: December 5, 2026.
 
+The unsupported estimated-size scalar is now traced from an original default
+copy spanning adjacent MPU descriptor words, through the video-mode event and
+native resource wrappers to the rejection. It is not a measured frame rate.
+The original default still needs a qualified update; no blocker bypass is
+present. [Movie-input source](750d-qemu-movie-source.md).
+
 Native SD metadata now has a paired propagation experiment: owned storage fields
 allow the actual 2048-byte cluster value to reach RscMgr and satisfy its local
 storage predicate. The next native path rejects an unsupported estimated-size

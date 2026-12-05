@@ -53,9 +53,10 @@ The populated path reaches the estimated-size converter at `FE1D7122`, then
 assertion setup and before calling the assert handler**. An independent
 breakpoint at `FE52FA48` rejects an unexpected earlier assertion.
 
-The rejected rate-like scalar is `0x51`; its origin in this incomplete settings
-environment is not yet qualified. It must not be interpreted as 81 fps on the
-camera. The converter accepts values such as 2000, 2400, 2500, 2997, 5000, 5994
+The rejected rate-like scalar is `0x51`. A [follow-up source observation](750d-qemu-movie-source.md)
+now traces it to the original default-value copy spanning adjacent descriptor
+words in this incomplete environment. It must not be interpreted as 81 fps on
+the camera. The converter accepts values such as 2000, 2400, 2500, 2997, 5000, 5994
 and 11988 rather than this input. No patched branch or supplied return bypasses
 its rejection. Both runs retain Startup phase index 2 and dependency `0x20000`;
 other dependencies can still be pending at this earlier observation boundary.

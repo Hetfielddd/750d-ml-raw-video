@@ -213,6 +213,9 @@ def run(args):
     require(storage_choice is None or (args.mode == 'file-manager' and
             number_choice == 'zero' and sd_choice == 'fat16'),
             'Storage observation requires file-manager, zero numbering and FAT16 SD')
+    movie_source = getattr(args, 'movie_source', False)
+    require(not movie_source or storage_choice == 'zero',
+            'Movie source observation requires the zero storage observation')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -316,6 +319,7 @@ def run(args):
         environment = {**os.environ, 'QEMU_EOS_WORKDIR': str(output)}
         # Prevent a surrounding shell setting from silently altering any baseline.
         environment.pop('QEMU_EOS_750D_SIO_ALIGNMENT', None)
+        environment.pop('QEMU_EOS_750D_MOVIE_FIXTURE', None)
         if args.mode == 'serial-read':
             environment['QEMU_EOS_750D_SIO_ALIGNMENT'] = '1' if alignment == 'on' else '0'
         proc = subprocess.Popen(command, stdout=log, stderr=log, preexec_fn=child_limits, env=environment)
@@ -380,6 +384,11 @@ def run(args):
                         report['stages'].append({'breakpoint': '0xfe0cddde', **remote.until(0xfe0cddde)})
                         report['native_mapper_returned'] = True
                         report['native_address_map'] = native_memory_map(remote, application)
+                        movie_created = None
+                        if movie_source:
+                            from observe_750d_qemu_movie_source import creation
+                            movie_created = creation(remote)
+                            report['movie_source_creation'] = movie_created
                         if args.mode == 'properties':
                             from observe_750d_qemu_properties import observe
                             report['property_sources'] = observe(remote)
@@ -403,7 +412,7 @@ def run(args):
                             from observe_750d_qemu_file_manager import observe as observe_fm
                             def phase_hook(remote, runtime, owner, dispatch, descriptor):
                                 return observe_fm(remote, runtime, owner, dispatch, descriptor, output, sd_choice,
-                                                  number_choice == 'zero', storage_choice)
+                                                  number_choice == 'zero', storage_choice, movie_created)
                             report['file_manager'] = observe(remote, True, property_values, phase_hook=phase_hook)
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
@@ -500,6 +509,7 @@ def main():
     parser.add_argument('--sd-fixture', choices=('absent', 'blank', 'fat16'))
     parser.add_argument('--file-number-fixture', choices=('absent', 'zero'))
     parser.add_argument('--storage-fixture', choices=('absent', 'zero'))
+    parser.add_argument('--movie-source', action='store_true')
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

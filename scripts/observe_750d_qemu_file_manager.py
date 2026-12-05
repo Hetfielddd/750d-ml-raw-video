@@ -53,7 +53,7 @@ def observe_numbering(remote, fm, descriptor):
 
 
 def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media, file_number=False,
-            storage_choice=None):
+            storage_choice=None, movie_created=None):
     frame = dispatch[13]-184
     entry, _ = until_task(remote, 0xfe0ceb90, startup_owner, frame)
     arguments = words(remote, entry[13], 5)
@@ -65,6 +65,10 @@ def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media,
     fm = words(remote, 0x4fa4, 1)[0]
     require(returned[0] == 0 and words(remote, fm+60, 2) == (0xfe0ce2d9, 0x10),
             'FileMgr did not register the initial readiness callback')
+    movie = None
+    if movie_created is not None:
+        from observe_750d_qemu_movie_source import consumer
+        movie = consumer(remote, movie_created)
     numbering = observe_numbering(remote, fm, descriptor) if file_number else None
     watched = fm+64
     require(remote.command(f'Z2,{watched:x},4') == 'OK', 'FileMgr write-watchpoint setup failed')
@@ -99,7 +103,7 @@ def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media,
     resource = None
     if storage_choice is not None:
         from observe_750d_qemu_resource_manager import observe as observe_resource
-        resource = observe_resource(remote, descriptor, storage_choice)
+        resource = observe_resource(remote, descriptor, storage_choice, movie_created is not None)
     else:
         remote.run_until_uart(output/'uart.log', marker)
     uart = (output/'uart.log').read_bytes()
@@ -129,6 +133,7 @@ def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media,
                              'object': hex(fm), 'callback': '0xfe0ce2d9', 'argument': '0x10',
                              'task_and_stack_matched': True},
             'file_numbering': numbering,
+            'movie_source_consumer': movie,
             'resource_readiness': resource,
             'native_callback_update': {'watched_address': hex(watched), 'stop_pc': hex(hit[15]),
                                        'task': hex(actor), 'task_name': actor_name,

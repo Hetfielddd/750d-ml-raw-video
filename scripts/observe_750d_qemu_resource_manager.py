@@ -5,7 +5,7 @@ from observe_750d_qemu_properties import current_task, registers, require, until
 from observe_750d_qemu_startup_wait import words, task_name
 
 
-def observe(remote, descriptor, choice):
+def observe(remote, descriptor, choice, movie_source=False):
     # These payloads originate in the native filesystem/resource code for our
     # owned FAT16 image. The raw return is recorded, not classified as success.
     expected = ((0x02010007, 2048, 'FileMgr', 0xfe47e9ec),
@@ -62,6 +62,25 @@ def observe(remote, descriptor, choice):
             boundary = {'kind': 'original_early_return', 'pc': '0xfe105982',
                         'initial_callback_retained': True}
         else:
+            producer = None
+            if movie_source:
+                produced, _ = until_task(remote, 0xfe105372, owner, gate[13])
+                require(produced[:4] == words(remote, obj+424, 4) and produced[2] == 0x51,
+                        'Estimated-size call did not load the native movie input words')
+                helper, _ = until_task(remote, 0xfe107eac, owner, gate[13])
+                require(helper[:4] == produced[:4] and helper[14] == 0xfe105377,
+                        'Unexpected original resource estimate helper')
+                combined, _ = until_task(remote, 0xfe1d735a, owner, gate[13]-40)
+                require(combined[:4] == produced[:4] and combined[14] == 0xfe107ec1,
+                        'Unexpected combined-size wrapper input')
+                wrapper, _ = until_task(remote, 0xfe1d728e, owner, gate[13]-88)
+                require(wrapper[:4] == produced[:4] and wrapper[14] == 0xfe1d7371,
+                        'Unexpected estimated-size wrapper input or caller')
+                producer = {'load_start': '0xfe10536c', 'call': '0xfe105372',
+                            'resource_helper': '0xfe107eac', 'combined_wrapper': '0xfe1d735a',
+                            'wrapper': '0xfe1d728e', 'source_object_offset': 424,
+                            'scalar_register': 'r2', 'scalar': '0x51',
+                            'original_call_and_stack_matched': True}
             remote.until(0xfe1d7122)
             estimate = registers(remote)
             require(current_task(remote) == owner and task[7] <= estimate[0] <= task[7]+task[8]-24,
@@ -74,6 +93,10 @@ def observe(remote, descriptor, choice):
             boundary = {'kind': 'before_estimated_size_assert_setup', 'pc': '0xfe1d71b4',
                         'input_rate_scalar': hex(original_rate), 'native_assert_called': False,
                         'source': 'Resource/./EstimatedSize.c', 'source_line_if_continued': 1454}
+            if producer is not None:
+                require(estimate[13] == wrapper[13]-32 and estimate[0] == wrapper[13]-16,
+                        'Original wrapper did not place input words in its own stack frame')
+                boundary['native_input_producer'] = producer
         pending = words(remote, descriptor, 9)
         require(pending[7] == 2 and pending[8] & 0x20000 and not pending[8] & 0x10 and
                 words(remote, obj+184, 2) == (0xfe0ce2d9, 0x20000),
