@@ -65,13 +65,16 @@ The [peer patch](../experimental/qemu_750d_movie_peer.patch) adds only the owned
 reply to the generic peer's initial exchange, gated by model 750D and
 `QEMU_EOS_750D_MOVIE_FIXTURE=1`. It contains no camera capture or firmware bytes.
 Its LF file SHA256 is
-`54b90857a3c59ae91cad8a7511de994ba73dd05fd276630f809cc0dc33470507`.
+`1473024312d64fe2922c98f52eca7485fa6ee111f4e8d68e28cec40517f607fa`.
 
 Use a separate disposable checkout of pinned QEMU source
 `4b667a1d3c08ab7a55835d15ddbd884fa754946d`, apply that patch, and build using the
 [existing Linux build instructions](750d-qemu-system.md#pc-environment). The
 qualified modified executable SHA256 is
 `e5fa6253bd31f78d7638dbdedb6962599811a47bf7297f83790651fec797a586`.
+The [peer receipt](evidence/750d-qemu-movie-peer.json) verifies that the published
+patch produces the same source as the build patch; only a trailing blank context
+line was removed. Its LF endings are pinned for Windows checkouts.
 It reports QEMU 4.2.1 with a dirty suffix because of the explicit source patch.
 A different build must be reviewed and pinned separately; version text alone
 is insufficient. The original baseline source, executable and object were

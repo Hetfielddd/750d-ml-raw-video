@@ -206,4 +206,3 @@ class MovieIngress:
                     'source_unit': 'Startup.c', 'line': 1674, 'check': 'SD input-pin state',
                     'callback_index': later[7], 'pending_mask': hex(later[8]),
                     'assertion_body_executed': False, 'gpio_value_forced': False}}
-

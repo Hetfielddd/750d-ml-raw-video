@@ -1,0 +1,11 @@
+{
+  "source_commit": "4b667a1d3c08ab7a55835d15ddbd884fa754946d",
+  "peer_binary_sha256": "e5fa6253bd31f78d7638dbdedb6962599811a47bf7297f83790651fec797a586",
+  "published_patch_sha256": "1473024312d64fe2922c98f52eca7485fa6ee111f4e8d68e28cec40517f607fa",
+  "build_patch_sha256": "54b90857a3c59ae91cad8a7511de994ba73dd05fd276630f809cc0dc33470507",
+  "resulting_mpu_c_sha256": "bebf61c15bc99c8b8888b958bfe3c2b9c893bbea1ac33c02df55718669698958",
+  "published_patch_produces_identical_source": true,
+  "patch_difference": "Removed one trailing blank context line; no C-code change",
+  "camera_capture": false,
+  "firmware_bytes_in_patch": false
+}
