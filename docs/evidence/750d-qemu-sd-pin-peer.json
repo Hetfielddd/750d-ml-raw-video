@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "d60613a4aa24eb2835e884519c2aecb0aa803a200da2770db957438b27384681",
+  "movie_patch_sha256": "1473024312d64fe2922c98f52eca7485fa6ee111f4e8d68e28cec40517f607fa",
+  "owned_input_states": [
+    "low",
+    "high"
+  ],
+  "model": "750D",
+  "camera_state_recovered": false,
+  "build_sd_patch_sha256": "ac1b01a79785c74394d59f9c24bd111f3c5a5dbe17287830fe932c19254cb646",
+  "published_sd_patch_sha256": "bcca8b513d386f16c64b5ff0e4e7c796c6b27cf977f87af20ca7bc2c9d945731",
+  "published_patch_produces_identical_source": true,
+  "resulting_eos_c_sha256": "09a30bb602874ab1670561f40726f3abc36a4ef09aca87dd47bf5e5982286076",
+  "patch_difference": "Removed one leading blank context line; no C-code change",
+  "source_commit": "4b667a1d3c08ab7a55835d15ddbd884fa754946d",
+  "pin_address": "0xd20b0234",
+  "input_mask": "0x10000",
+  "baseline_source_clean": true,
+  "baseline_objects_restored": true,
+  "baseline_binary_sha256": "750ad77d065f961a1e7855be9e728347db1c3ac151b59e08902beaf504ef1691",
+  "firmware_bytes_in_patch": false
+}

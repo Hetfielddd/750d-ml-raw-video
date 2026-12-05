@@ -9,7 +9,8 @@ The existing 750D machine model needs startup data absent from our update record
 its availability does not establish a complete firmware boot or a sensor model.
 The explicit [movie-peer experiment](750d-qemu-movie-ingress.md) now clears the
 native resource-ready dependency and reaches a later SD input-pin check. It
-provides no sensor image or full-boot evidence.
+provides no sensor image or full-boot evidence. A further [owned SD input](750d-qemu-sd-pin.md)
+passes its original pin-check function while later startup work remains incomplete.
 The separate [fixture-based application entry](750d-qemu-entry.md) now reaches
 the native initial-task handoff after verified startup relocation, kernel dispatch
 and early service setup;

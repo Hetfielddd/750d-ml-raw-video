@@ -1,0 +1,22 @@
+--- a/hw/eos/eos.c
++++ b/hw/eos/eos.c
+@@ -6773,5 +6773,19 @@
+     switch (address)
+     {
++        /* Explicit owned PC input; not recovered 750D electrical state. */
++        case 0xD20B0234:
++        {
++            const char *pin_fixture = getenv("QEMU_EOS_750D_SD_PIN_FIXTURE");
++            if (!(type & MODE_WRITE) &&
++                !strcmp(eos_state->model->name, MODEL_NAME_750D) && pin_fixture &&
++                (!strcmp(pin_fixture, "low") || !strcmp(pin_fixture, "high")))
++            {
++                msg = "Owned 750D SD input fixture";
++                ret = !strcmp(pin_fixture, "high") ? 0x10000 : 0;
++            }
++            break;
++        }
++
+         case 0xD20B071C:
+         case 0xD0034068:
+         case 0xD0034020:

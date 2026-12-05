@@ -8,6 +8,7 @@ See [first-frame readiness](docs/first-frame-readiness.md) for what still preven
 
 ## Current progress
 
+- The original SD input function now returns natively under an explicit high virtual pin; the paired low input retains the old guarded assertion. This passes one more PC startup boundary, with the containing callback and later dependencies still incomplete. [SD input boundary](docs/750d-qemu-sd-pin.md).
 - An owned virtual movie reply now updates the native movie property when its required system field is supplied. RscMgr clears its Startup dependency through the original notifier, and Startup reaches the next SD input-pin check. No real frame, full boot or native file-write success is claimed. [Movie update and resource readiness](docs/750d-qemu-movie-ingress.md).
 - The unsupported movie-size scalar now has a checked source: the original default copy includes adjacent MPU descriptor words, which reach the resource estimator through native event/call paths. It is not the camera's frame rate, with the unchanged generic peer; the separate owned-peer experiment above now qualifies an update. [Movie-input source](docs/750d-qemu-movie-source.md).
 - Native SD metadata now reaches RscMgr in a paired virtual-input experiment, including the actual 2048-byte cluster value. Its local readiness predicate passes, then the original size estimator reaches an unsupported-input branch. The observer stops before its assertion; full resource readiness and RAW remain unverified. [Resource readiness](docs/750d-qemu-resource-readiness.md).

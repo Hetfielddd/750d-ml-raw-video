@@ -1,2 +1,3 @@
 # Keep the pinned experimental peer patch byte-stable on Windows checkouts.
 experimental/qemu_750d_movie_peer.patch text eol=lf
+experimental/qemu_750d_sd_pin.patch text eol=lf

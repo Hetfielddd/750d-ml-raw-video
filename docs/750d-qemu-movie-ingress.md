@@ -52,7 +52,7 @@ In the zero run, the original RscMgr calls notifier `FE0DA032` with mask
 mask changing from `0x420000` to `0x400000`, clearing exactly that dependency.
 The original resource callback is subsequently cleared.
 
-Startup advances to callback index 3. The next observed stop is the assertion
+Startup's dispatcher next-wait index advances to 3. The next observed stop is the assertion
 entry `FE52FA48` for the SD input-pin check in `Startup.c`, line 1674. At that
 point the pending mask is `0xC0004`. The debugger stops **before the assertion
 body executes**; no GPIO value is forced. This replaces the old resource
@@ -104,6 +104,8 @@ execution. Validation: 33 Python tests, 44 pre-launch guards, Python compilation
 patch applicability against clean pinned source and the previous baseline
 regression.
 
-Next: qualify the native SD input-pin read and the 750D QEMU model's response.
+A subsequent [SD input comparison](750d-qemu-sd-pin.md) qualifies the native read
+and passes that function with an explicitly owned high virtual input. Its
+containing Startup callback remains incomplete.
 The owner camera and physical SD remain unused; RAW backend enablement remains
 outside this experiment.

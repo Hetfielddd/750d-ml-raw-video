@@ -1,6 +1,22 @@
 {
   "checks": [
     {
+      "case": "sd_pin_bad_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "sd_pin_without_movie_ingress",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "sd_pin_with_absent_movie_field",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "sd_pin_wrong_peer_binary",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "movie_ingress_bad_choice",
       "rejected_before_emulator_start_and_asset_creation": true
     },

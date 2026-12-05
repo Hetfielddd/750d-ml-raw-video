@@ -13,9 +13,9 @@ POINTS = (0xfe445262, 0xfe396552, 0xfe39678c, 0xfe396790, 0xfe396574,
 
 
 class MovieIngress:
-    def __init__(self, remote, choice):
+    def __init__(self, remote, choice, sd_pin=None):
         require(choice in ('absent', 'zero'), 'Unsupported movie-system control')
-        self.remote, self.choice = remote, choice
+        self.remote, self.choice, self.sd_pin = remote, choice, sd_pin
         self.original_command, self.original_until = remote.command, remote.until
         self.events, self.owner, self.frame, self.payload = [], None, None, None
         self.manager = None
@@ -162,6 +162,8 @@ class MovieIngress:
                                 'notification. Stops at the next Startup SD-input assertion entry '
                                 'before its body executes. No full boot, FIO write/readback, '
                                 'camera settings, sensor frame, real frame rate or RAW proof.')
+        if self.sd_pin is not None:
+            result['limits'] = result['resource_readiness']['sd_input']['limits']
         return result
 
     def follow_ready(self):
@@ -189,6 +191,13 @@ class MovieIngress:
         after = words(remote, descriptor, 9)
         require(returned[0] == 0 and after[8] == before[8] & ~0x20000,
                 'Native resource notification did not clear its dependency')
+        if self.sd_pin is not None:
+            from observe_750d_qemu_sd_pin import observe
+            return {'notification_entry': '0xfe0da032', 'task': 'RscMgr', 'mask': '0x20000',
+                    'pending_before': hex(before[8]), 'pending_after': hex(after[8]),
+                    'native_return': hex(returned[0]), 'task_and_stack_matched': True,
+                    'resource_callback_cleared_natively': True,
+                    'sd_input': observe(remote, self.sd_pin, descriptor)}
         remote.until(0xfe52fa48)
         stopped, startup_owner = registers(remote), current_task(remote)
         require(stopped[:3] == (0xfe0cfb50, 0xfe0ce74c, 1674) and
@@ -204,5 +213,5 @@ class MovieIngress:
                 'resource_callback_cleared_natively': True,
                 'next_startup_boundary': {'pc': '0xfe52fa48', 'task': 'Startup',
                     'source_unit': 'Startup.c', 'line': 1674, 'check': 'SD input-pin state',
-                    'callback_index': later[7], 'pending_mask': hex(later[8]),
+                    'dispatcher_next_wait_index': later[7], 'pending_mask': hex(later[8]),
                     'assertion_body_executed': False, 'gpio_value_forced': False}}

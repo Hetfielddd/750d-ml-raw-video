@@ -220,8 +220,13 @@ def run(args):
     require(movie_ingress in (None, 'absent', 'zero'), 'Unsupported movie ingress control')
     require(movie_ingress is None or (storage_choice == 'zero' and not movie_source),
             'Movie ingress requires zero storage and forbids movie-source')
+    sd_pin = getattr(args, 'sd_pin_fixture', None)
+    require(sd_pin in (None, 'low', 'high'), 'Unsupported SD pin fixture')
+    require(sd_pin is None or movie_ingress == 'zero', 'SD pin fixture requires zero movie ingress')
     if movie_ingress is not None:
         from observe_750d_qemu_movie_ingress import PEER_SHA256
+        if sd_pin is not None:
+            from observe_750d_qemu_sd_pin import PEER_SHA256
         require(digest(args.qemu.read_bytes()) == PEER_SHA256, 'Movie peer binary identity mismatch')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
@@ -327,6 +332,9 @@ def run(args):
         # Prevent a surrounding shell setting from silently altering any baseline.
         environment.pop('QEMU_EOS_750D_SIO_ALIGNMENT', None)
         environment.pop('QEMU_EOS_750D_MOVIE_FIXTURE', None)
+        environment.pop('QEMU_EOS_750D_SD_PIN_FIXTURE', None)
+        if sd_pin is not None:
+            environment['QEMU_EOS_750D_SD_PIN_FIXTURE'] = sd_pin
         if movie_ingress is not None:
             environment['QEMU_EOS_750D_MOVIE_FIXTURE'] = '1'
         if args.mode == 'serial-read':
@@ -401,7 +409,7 @@ def run(args):
                         ingress_observer = None
                         if movie_ingress is not None:
                             from observe_750d_qemu_movie_ingress import MovieIngress
-                            ingress_observer = MovieIngress(remote, movie_ingress)
+                            ingress_observer = MovieIngress(remote, movie_ingress, sd_pin)
                         if args.mode == 'properties':
                             from observe_750d_qemu_properties import observe
                             report['property_sources'] = observe(remote)
@@ -437,6 +445,8 @@ def run(args):
                                 report['movie_ingress_fixture'] = {'choice': movie_ingress,
                                     'peer_binary_sha256': PEER_SHA256, 'camera_capture': False,
                                     'patch': 'experimental/qemu_750d_movie_peer.patch'}
+                                if sd_pin is not None:
+                                    report['sd_pin_fixture'] = {'choice': sd_pin, 'patch': 'experimental/qemu_750d_sd_pin.patch', 'recovered_camera_state': False}
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
@@ -534,6 +544,7 @@ def main():
     parser.add_argument('--storage-fixture', choices=('absent', 'zero'))
     parser.add_argument('--movie-source', action='store_true')
     parser.add_argument('--movie-ingress', choices=('absent', 'zero'))
+    parser.add_argument('--sd-pin-fixture', choices=('low', 'high'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

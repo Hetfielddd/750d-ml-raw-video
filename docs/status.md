@@ -2,10 +2,16 @@
 
 Last updated: December 5, 2026.
 
+The native SD input function now returns normally with an explicit high virtual
+input. Its low control reaches the previous guarded assertion. The containing
+Startup callback and remaining dependencies are still incomplete; this is no
+full boot, FIO write/readback or RAW evidence.
+[SD input comparison](750d-qemu-sd-pin.md).
+
 The explicit owned-peer movie experiment now updates the original movie property
 and clears the RscMgr Startup dependency through its native notifier. The paired
 absent-field control retains the old descriptor-derived default. Startup then
-reaches callback index 3 and stops before an SD input-pin assertion body. Full
+advances the dispatcher's next-wait index to 3 and stops before an SD input-pin assertion body. Full
 boot, FIO write/readback and RAW remain unverified.
 [Movie update and resource readiness](750d-qemu-movie-ingress.md).
 
