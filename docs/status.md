@@ -2,10 +2,12 @@
 
 Last updated: December 5, 2026.
 
-The next QEMU startup gate is now qualified: original init/SFRead/RomRead signals
-complete phase 0, but Startup then waits on its queue for property readiness bit
-2. Both empty and remapped property inputs reach the same wait. The event source
-remains unresolved; no ready message is injected. [Startup wait](750d-qemu-startup-wait.md).
+The property-ready QEMU gate now has a controlled release: an explicitly
+artificial initial peripheral line level enables the original request/reply
+exchange with QEMU's generic peer. Canon's own callback clears dependency bit 2
+and publishes readiness. A later getter for `02000002` still fails; execution
+stops before its unchecked pointer use. No next-phase/GUI/RAW success is claimed.
+[Native virtual-peer handshake](750d-qemu-mpu-handshake.md).
 [Checked source branches remain unchanged](external-review-2026-12-05.md).
 
 The PC-only QEMU startup experiment now compares empty and explicitly remapped

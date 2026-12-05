@@ -22,6 +22,7 @@ from decrypt_750d_fir import parse_records
 
 FIXTURE_SHA256 = 'f028a622b677f5e4ed50b6b48cabe8d2bada6c15b5e439ac9a110d4b7504dba1'
 STARTUP_FIXTURE_SHA256 = 'b3ce5d984b6a548e8d6ba53327c838931c474a2c595319e3148cbc8f200e211f'
+MPU_LINE_FIXTURE_SHA256 = '5eaa1b67e622f85a2e765cd3f2f2bceeb5fe6e99f26b19d6a7dc7121cd7e4856'
 
 
 def require(condition, message):
@@ -169,7 +170,7 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait') else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     alignment = getattr(args, 'sio_alignment', None)
     require(alignment in (None, 'off', 'on'), 'Unsupported SIO alignment choice')
@@ -181,8 +182,20 @@ def run(args):
             'error-chain requires --ring-fixture; other modes forbid it')
     property_fixture = getattr(args, 'property_fixture', None)
     require(property_fixture in (None, 'empty', 'factory-remap'), 'Unsupported property fixture choice')
-    require((args.mode in ('factory-read', 'startup-wait')) == (property_fixture is not None),
-            'factory-read/startup-wait requires --property-fixture; other modes forbid it')
+    require((args.mode in ('factory-read', 'startup-wait', 'mpu-handshake')) == (property_fixture is not None),
+            'factory-read/startup-wait/mpu-handshake requires --property-fixture; other modes forbid it')
+    require(args.mode != 'mpu-handshake' or property_fixture == 'factory-remap',
+            'mpu-handshake requires factory-remap property fixture')
+    line_choice = getattr(args, 'mpu_line_fixture', None)
+    require(line_choice in (None, 'absent', 'high'), 'Unsupported MPU line fixture choice')
+    require((args.mode == 'mpu-handshake') == (line_choice is not None),
+            'mpu-handshake requires --mpu-line-fixture; other modes forbid it')
+    line_path = getattr(args, 'mpu_line_prelude', None)
+    require((line_choice == 'high') == (line_path is not None),
+            'Only high MPU line fixture requires --mpu-line-prelude')
+    line_prelude = line_path.read_bytes() if line_path else None
+    if line_prelude is not None:
+        require(digest(line_prelude) == MPU_LINE_FIXTURE_SHA256, 'MPU line prelude identity mismatch')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -207,7 +220,7 @@ def run(args):
                     for hole in coverage['holes']), 'Ring fixture must stay inside an unrepresented ROM gap')
         require(rom[offset:offset+len(ring_packet)] == b'\xff'*len(ring_packet), 'Ring fixture overlaps known data')
         rom[offset:offset+len(ring_packet)] = ring_packet
-    if args.mode in ('factory-read', 'startup-wait'):
+    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake'):
         from fixture_750d_properties import build
         factory_record = next(r for r in parse_records(data) if r['number'] == 3)
         factory_start = int(factory_record['payload_offset'], 16)
@@ -242,16 +255,22 @@ def run(args):
               'synthetic_rom_holes': 'FF', 'synthetic_serial_flash': '8 MiB zeros',
               'synthetic_cf': '1 MiB zeros', 'initial_ram': 'QEMU zero reset',
               'firmware_instructions_patched': False,
-              'initial_pc_override': hex(0x100000 if fixture else 0xfe0a0000),
+              'initial_pc_override': hex(0x100200 if line_prelude else 0x100000 if fixture else 0xfe0a0000),
               'mpu_fixture_sha256': digest(fixture) if fixture else None,
               'stages': [], 'passed': False, 'camera_accessed': False, 'raw_frame_acquired': False}
     if args.mode == 'serial-read':
         report['synthetic_serial_flash'] = '8 MiB zeros except owned 64-byte pattern at offset 20000'
         report['serial_flash_sha256'] = digest(serial_data)
-    if args.mode in ('factory-read', 'startup-wait'):
+    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake'):
         report['synthetic_rom_holes'] = 'FF except three explicitly artificial property packets listed below'
         report['property_fixture'] = property_metadata
         report['rom1_sha256'] = digest(rom)
+    if args.mode == 'mpu-handshake':
+        report['mpu_line_fixture'] = {'choice': line_choice,
+                                      'prelude_sha256': digest(line_prelude) if line_prelude else None,
+                                      'owned_initial_mmio_write': {'address': '0xd20b0884', 'value': '0x10000'}
+                                      if line_prelude else None,
+                                      'recovered_camera_reset_state': False}
     if args.mode == 'error-chain':
         report['ring_fixture'] = ring_fixture
         report['rom1_sha256'] = digest(rom)
@@ -277,11 +296,13 @@ def run(args):
             require(report['initial_registers']['pc'] == '0xffffffff', 'Expected absent initial vector marker')
             if fixture:
                 remote.write(0x100000, fixture)
+                if line_prelude:
+                    remote.write(0x100200, line_prelude)
                 for _, destination, size in copies:
                     remote.write(destination, b'\xa5'*size)
                 remote.write(bss_start, b'\xa5'*(bss_end-bss_start))
                 report['initial_ram'] = 'Copy destinations and BSS poisoned A5; remaining QEMU zero reset'
-            remote.set_pc(0x100000 if fixture else 0xfe0a0000)
+            remote.set_pc(0x100200 if line_prelude else 0x100000 if fixture else 0xfe0a0000)
             if fixture:
                 for address in (0xfe0a0000, 0xfe0ccfcc, 0xfe0a00a8, 0xfe0ccfec):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
@@ -312,7 +333,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait'):
+                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -342,6 +363,9 @@ def run(args):
                         elif args.mode == 'startup-wait':
                             from observe_750d_qemu_startup_wait import observe
                             report['startup_wait'] = observe(remote)
+                        elif args.mode == 'mpu-handshake':
+                            from observe_750d_qemu_mpu_handshake import observe
+                            report['mpu_handshake'] = observe(remote, line_choice == 'high')
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
@@ -366,6 +390,8 @@ def run(args):
                 last = report['stages'][-1]
                 require(int(last['cpsr'], 16) & 31 == 0x17, 'Expected abort-mode negative control')
                 require(int(last['pc'], 16) < 0x38, 'Expected low-vector negative control')
+            report['qemu_running_at_observation_end'] = proc.poll() is None
+            require(report['qemu_running_at_observation_end'], 'QEMU exited before observation completed')
             report['passed'] = True
         except Exception as error:
             report['error'] = f'{type(error).__name__}: {error}'
@@ -406,6 +432,8 @@ def run(args):
         report['limits'] = report.get('factory_read', {}).get('limits', 'Factory fixture experiment failed.')
     if args.mode == 'startup-wait':
         report['limits'] = report.get('startup_wait', {}).get('limits', 'Startup wait experiment failed.')
+    if args.mode == 'mpu-handshake':
+        report['limits'] = report.get('mpu_handshake', {}).get('limits', 'MPU handshake experiment failed.')
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -415,10 +443,12 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake'), required=True)
     parser.add_argument('--sio-alignment', choices=('off', 'on'))
     parser.add_argument('--ring-fixture', choices=('absent', 'empty'))
     parser.add_argument('--property-fixture', choices=('empty', 'factory-remap'))
+    parser.add_argument('--mpu-line-fixture', choices=('absent', 'high'))
+    parser.add_argument('--mpu-line-prelude', type=Path)
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:

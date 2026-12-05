@@ -65,6 +65,11 @@ finding, not evidence that such an event was delivered.** The source, protocol,
 and reason for the event's absence are the next target; no particular physical
 processor or hardware fault is inferred yet.
 
+A subsequent [controlled initial-line experiment](750d-qemu-mpu-handshake.md)
+now follows a native virtual-peer reply through that ready branch and clears
+the dependency. It retains explicit artificial initial-state and peer-reply
+provenance, and stops at the next failed property consumer.
+
 The earlier optional `01000010` lookup remains optional at its reviewed caller.
 The [missing-package delayed abort](750d-qemu-startup-error.md) is a different
 qualified path under different artificial inputs. This readiness wait does not

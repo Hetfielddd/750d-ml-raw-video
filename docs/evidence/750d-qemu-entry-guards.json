@@ -33,6 +33,34 @@
       "rejected_before_emulator_start_and_asset_creation": true
     },
     {
+      "case": "handshake_empty_properties",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "handshake_no_line_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "handshake_bad_line_choice",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "handshake_high_without_prelude",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "handshake_absent_with_prelude",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "handshake_changed_prelude",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "other_mode_line_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "startup_wait_no_choice",
       "rejected_before_emulator_start_and_asset_creation": true
     },

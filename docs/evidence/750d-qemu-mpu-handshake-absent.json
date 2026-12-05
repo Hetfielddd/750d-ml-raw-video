@@ -1,0 +1,370 @@
+{
+  "mode": "mpu-handshake",
+  "qemu_version": "QEMU emulator version 4.2.1",
+  "qemu_sha256": "750ad77d065f961a1e7855be9e728347db1c3ac151b59e08902beaf504ef1691",
+  "records_sha256": "7df2f81d098cb27ce315c3e90c665f5d1f01e385cd0793afa237633dca02b644",
+  "normal_camera_boot": false,
+  "synthetic_rom_holes": "FF except three explicitly artificial property packets listed below",
+  "synthetic_serial_flash": "8 MiB zeros",
+  "synthetic_cf": "1 MiB zeros",
+  "initial_ram": "Copy destinations and BSS poisoned A5; remaining QEMU zero reset",
+  "firmware_instructions_patched": false,
+  "initial_pc_override": "0x100000",
+  "mpu_fixture_sha256": "b3ce5d984b6a548e8d6ba53327c838931c474a2c595319e3148cbc8f200e211f",
+  "stages": [
+    {
+      "breakpoint": "0xfe0a0000",
+      "r0": "0xfe0a0000",
+      "r1": "0x0",
+      "pc": "0xfe0a0000",
+      "sp": "0x0",
+      "lr": "0x0",
+      "cpsr": "0x400001d3"
+    },
+    {
+      "breakpoint": "0xfe0ccfcc",
+      "r0": "0x48ed187d",
+      "r1": "0x0",
+      "pc": "0xfe0ccfcc",
+      "sp": "0x80000800",
+      "lr": "0xfe0a00a9",
+      "cpsr": "0x600001f3"
+    },
+    {
+      "breakpoint": "0xfe0a00a8",
+      "r0": "0xd2090000",
+      "r1": "0x1",
+      "pc": "0xfe0a00a8",
+      "sp": "0x80000800",
+      "lr": "0xfe0a00a9",
+      "cpsr": "0x200001f3"
+    },
+    {
+      "breakpoint": "0xfe0ccfec",
+      "r0": "0xfed9b688",
+      "r1": "0x8f994",
+      "pc": "0xfe0ccfec",
+      "sp": "0x80000800",
+      "lr": "0xfe0a00a9",
+      "cpsr": "0x600001f3"
+    },
+    {
+      "breakpoint": "0x80000f78",
+      "r0": "0x80000784",
+      "r1": "0xfe0cd215",
+      "pc": "0x80000f78",
+      "sp": "0x80000780",
+      "lr": "0xfe0cd063",
+      "cpsr": "0x1f3"
+    },
+    {
+      "breakpoint": "0xfe0cd214",
+      "r0": "0x0",
+      "r1": "0xfe0cd215",
+      "pc": "0xfe0cd214",
+      "sp": "0x2e9108",
+      "lr": "0x80001735",
+      "cpsr": "0x40000073"
+    },
+    {
+      "breakpoint": "0xfe0cd21c",
+      "r0": "0x1",
+      "r1": "0x4494",
+      "pc": "0xfe0cd21c",
+      "sp": "0x2e9100",
+      "lr": "0xfe0cd21d",
+      "cpsr": "0x73"
+    },
+    {
+      "breakpoint": "0xfe0cd230",
+      "r0": "0x80010",
+      "r1": "0x1149f4",
+      "pc": "0xfe0cd230",
+      "sp": "0x2e9100",
+      "lr": "0xfe0cd21d",
+      "cpsr": "0x20000073"
+    },
+    {
+      "breakpoint": "0xfe0cd248",
+      "r0": "0x0",
+      "r1": "0x60000053",
+      "pc": "0xfe0cd248",
+      "sp": "0x2e9100",
+      "lr": "0xfe0cd249",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd256",
+      "r0": "0x0",
+      "r1": "0x1",
+      "pc": "0xfe0cd256",
+      "sp": "0x2e9100",
+      "lr": "0x800020af",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd264",
+      "r0": "0x0",
+      "r1": "0x1b0",
+      "pc": "0xfe0cd264",
+      "sp": "0x2e9100",
+      "lr": "0xfe1323c1",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd274",
+      "r0": "0x0",
+      "r1": "0x1",
+      "pc": "0xfe0cd274",
+      "sp": "0x2e9100",
+      "lr": "0x800020af",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd284",
+      "r0": "0x0",
+      "r1": "0xa0009",
+      "pc": "0xfe0cd284",
+      "sp": "0x2e9100",
+      "lr": "0x8000203f",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cd292",
+      "r0": "0x0",
+      "r1": "0x42358",
+      "pc": "0xfe0cd292",
+      "sp": "0x2e9100",
+      "lr": "0x8000203f",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cdd36",
+      "r0": "0x0",
+      "r1": "0x8f950",
+      "pc": "0xfe0cdd36",
+      "sp": "0x2e9108",
+      "lr": "0x80001735",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe1756a8",
+      "r0": "0x0",
+      "r1": "0xfed51e4c",
+      "pc": "0xfe1756a8",
+      "sp": "0x2e90f0",
+      "lr": "0xfe0cdddf",
+      "cpsr": "0x60000073"
+    },
+    {
+      "breakpoint": "0xfe0cddde",
+      "r0": "0x0",
+      "r1": "0x0",
+      "pc": "0xfe0cddde",
+      "sp": "0x2e90f0",
+      "lr": "0xfe175757",
+      "cpsr": "0x60000073"
+    }
+  ],
+  "passed": true,
+  "camera_accessed": false,
+  "raw_frame_acquired": false,
+  "property_fixture": {
+    "choice": "factory-remap",
+    "recovered_camera_calibration": false,
+    "namespace_equivalence_proven": false,
+    "factory_record_sha256": "5b10b12e4830d567d3df5c771aab60e92f0d79df119661baaba937d9732e8575",
+    "packets": [
+      {
+        "address": "0xfd100000",
+        "bytes": 124,
+        "sha256": "2804498beadfad677d04428065dc7412d622276f502a6eddc5faf57d2ebcaecc"
+      },
+      {
+        "address": "0xfd180000",
+        "bytes": 2944,
+        "sha256": "3f8b74e0c65a68bd992d8dabef0b5b978636f57aadea8134f6d833c0e662c33b"
+      },
+      {
+        "address": "0xfd2e0000",
+        "bytes": 24,
+        "sha256": "96b611035f974ab9bdd779f870a096bb090f70eda9b081c34f6571bd71497006"
+      }
+    ],
+    "remapped_fields": [
+      {
+        "target_id": "0x206000a",
+        "source_id": "0x6000a",
+        "source_record_offset": "0x102414",
+        "bytes": 32,
+        "sha256": "db3541ed7f728b4fdc2ee1d6e5dc1b50da79bd20e6ed2526610dbca955762009"
+      },
+      {
+        "target_id": "0x206000b",
+        "source_id": "0x6000b",
+        "source_record_offset": "0x10243c",
+        "bytes": 4,
+        "sha256": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450"
+      },
+      {
+        "target_id": "0x206000c",
+        "source_id": "0x6000c",
+        "source_record_offset": "0x102448",
+        "bytes": 4,
+        "sha256": "fb5e512425fc9449316ec95969ebe71e2d576dbab833d61e2a5b9330fd70ee02"
+      },
+      {
+        "target_id": "0x2060022",
+        "source_id": "0x60022",
+        "source_record_offset": "0x10252c",
+        "bytes": 4,
+        "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119"
+      },
+      {
+        "target_id": "0x2060023",
+        "source_id": "0x60023",
+        "source_record_offset": "0x10258c",
+        "bytes": 4,
+        "sha256": "e8613f5a5bc9f9feeda32a8e7c80b69dd4878e47b6a91723fb15eb84236b6a2b"
+      },
+      {
+        "target_id": "0x4010000",
+        "source_id": "0x10000",
+        "source_record_offset": "0x6e0",
+        "bytes": 1476,
+        "sha256": "88741c3a8fc974ad513b8db8a33d8d3081b76c1cf3577af4924a75640045b5d4"
+      },
+      {
+        "target_id": "0x4010002",
+        "source_id": "0x10002",
+        "source_record_offset": "0x12ec",
+        "bytes": 1416,
+        "sha256": "98054b3d175f49490f9131550577ea82b796f1afac165884eab88214ed4b2cde"
+      }
+    ]
+  },
+  "rom1_sha256": "6816f355704ccc8d5dc0c914e76df82a4675160e93ed92d6e3358873f22b5ea8",
+  "mpu_line_fixture": {
+    "choice": "absent",
+    "prelude_sha256": null,
+    "owned_initial_mmio_write": null,
+    "recovered_camera_reset_state": false
+  },
+  "initial_registers": {
+    "r0": "0x0",
+    "r1": "0x0",
+    "pc": "0xffffffff",
+    "sp": "0x0",
+    "lr": "0x0",
+    "cpsr": "0x400001d3"
+  },
+  "verified_relocations": [
+    {
+      "source": "0xfed58b7c",
+      "destination": "0x0",
+      "bytes": 15692,
+      "sha256": "90c3e94cbc0c0d52a9373a94b4bb5b661c0c2a1922e19226f27e5e03600cc3d6"
+    },
+    {
+      "source": "0xfed5c8c8",
+      "destination": "0x80000800",
+      "bytes": 35360,
+      "sha256": "316cd710d9e0dfb6213df093ea7f131d600d28a353bf12aa0d9f7e7845bfd4db"
+    },
+    {
+      "source": "0xfed652e8",
+      "destination": "0x4000",
+      "bytes": 222112,
+      "sha256": "ee8de177782dc192d9247e39c6d335bd07981aa3c1b6975058a4d494b6915222"
+    }
+  ],
+  "bss_clear": {
+    "start": "0x3a3a0",
+    "bytes": 349684,
+    "verified": true
+  },
+  "entry_code_unchanged": true,
+  "native_kernel_parameters": {
+    "sys_mem_start": "0x2e8000",
+    "sys_mem_len": "0xe4000",
+    "user_mem_start": "0x1cc400",
+    "user_mem_len": "0x1149f4",
+    "sys_objs_start": "0x2e0df4",
+    "sys_objs_end": "0x2e8000",
+    "prio_max": "0x22",
+    "task_max": "0x77"
+  },
+  "native_init_task_dispatched": true,
+  "native_init_task_handoff_reached": true,
+  "native_mapper_returned": true,
+  "native_address_map": [
+    {
+      "start": "0x0",
+      "end_inclusive": "0x3fff",
+      "classification": "0x1"
+    },
+    {
+      "start": "0x4000",
+      "end_inclusive": "0x1fffffff",
+      "classification": "0x8"
+    },
+    {
+      "start": "0x20000000",
+      "end_inclusive": "0x7fffffff",
+      "classification": "0x10"
+    },
+    {
+      "start": "0x80000000",
+      "end_inclusive": "0x8000ffff",
+      "classification": "0x2"
+    },
+    {
+      "start": "0x80010000",
+      "end_inclusive": "0x807fffff",
+      "classification": "0x8"
+    },
+    {
+      "start": "0x80800000",
+      "end_inclusive": "0xbfffffff",
+      "classification": "0x10"
+    },
+    {
+      "start": "0xc0000000",
+      "end_inclusive": "0xdfffffff",
+      "classification": "0x10"
+    },
+    {
+      "start": "0xe0000000",
+      "end_inclusive": "0xffffffff",
+      "classification": "0x20"
+    }
+  ],
+  "mpu_handshake": {
+    "initial_line_high_fixture": false,
+    "native_packet_header_hex": "04020000",
+    "request": {
+      "task": "0x2e1054",
+      "task_name": "Startup",
+      "buffer": "0x9e8284",
+      "request_register": "0xd20b0884",
+      "value": "0xc0003",
+      "task_and_stack_matched": true,
+      "other_task_hits": 0
+    },
+    "host_ready_message_injected": false,
+    "host_ready_flag_written": false,
+    "host_firmware_instructions_patched": false,
+    "peer_reply_source": "Unmodified QEMU generic MPU spell set derived from 60D",
+    "peer_reply_is_750d_camera_capture": false,
+    "native_queue_result": "0x0",
+    "property_event_observed": false,
+    "pending_mask": "0x2",
+    "property_ready_flag": 0,
+    "original_request_still_pending": true,
+    "limits": "Initial peripheral line state is an explicit virtual input, not recovered camera reset state. Baseline QEMU generic MPU replies are based on another model. Qualifies native readiness publication and stops at the next failed property consumer (or bounded absent-line wait), not next-phase execution, complete boot, GUI, sensor or RAW recording."
+  },
+  "qemu_running_at_observation_end": true,
+  "prefetch_abort_observed": false,
+  "irq_exceptions_observed": 204,
+  "limits": "Initial peripheral line state is an explicit virtual input, not recovered camera reset state. Baseline QEMU generic MPU replies are based on another model. Qualifies native readiness publication and stops at the next failed property consumer (or bounded absent-line wait), not next-phase execution, complete boot, GUI, sensor or RAW recording."
+}
