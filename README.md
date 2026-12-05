@@ -103,6 +103,7 @@ The `magiclantern` directory points to an exact upstream revision. Camera source
 
 ## Documentation
 
+- [Native FileMgr callback replacement and virtual SD filesystem controls](docs/750d-qemu-file-manager.md)
 - [Owned runtime settings, native consumer and next Startup callback in QEMU](docs/750d-qemu-runtime-consumer.md)
 - [Native peripheral handshake and property-ready gate release in QEMU](docs/750d-qemu-mpu-handshake.md)
 - [Native Startup task waiting for property readiness in QEMU](docs/750d-qemu-startup-wait.md)

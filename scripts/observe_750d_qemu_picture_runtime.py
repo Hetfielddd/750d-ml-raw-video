@@ -18,7 +18,7 @@ def read_value(remote, entry, returned, owner, values):
             'owned_value_hex': actual.hex(), 'task_and_stack_matched': True}
 
 
-def observe(remote, first_entry, first_return, handshake, values):
+def observe(remote, first_entry, first_return, handshake, values, phase_hook=None):
     handshake = dict(handshake)
     handshake.pop('stop', None)
     handshake['checkpoint'] = 'Native readiness publication before subsequent runtime consumer'
@@ -54,6 +54,14 @@ def observe(remote, first_entry, first_return, handshake, values):
     control = words(remote, descriptor, 9)
     require(control[6:9] == (6, 2, 0x20420110) and words(remote, 0x500c, 1)[0] == 1,
             'Unexpected next startup dependency state')
+    if phase_hook is not None:
+        runtime = {'native_handshake': handshake, 'runtime_reads': rows,
+                   'native_consumer_state': hex(state),
+                   'native_scalar_stores_matched': True,
+                   'startup_callback_entry': {'task': hex(startup_owner), 'pc': hex(dispatch[15]),
+                                              'descriptor': hex(descriptor), 'callback_index': 1,
+                                              'original_dispatcher_matched': True}}
+        return phase_hook(remote, runtime, startup_owner, dispatch, descriptor)
     until_task(remote, 0xfe0d9f2a, startup_owner, dispatch[13])
     waiting, _ = until_task(remote, 0xfe0d9ed0, startup_owner, dispatch[13])
     require(waiting[0] == control[3] and waiting[2] == 0, 'Expected next original queue receive')

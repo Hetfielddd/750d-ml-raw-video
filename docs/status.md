@@ -2,11 +2,12 @@
 
 Last updated: December 5, 2026.
 
-The controlled virtual-peer handshake now feeds four owned runtime settings
-through their original consumer. Startup callback index 1 enters and returns
-natively; the next bounded queue wait retains dependency bit `10` hex. These
-are explicit virtual inputs, not recovered camera settings/calibration. Complete
-boot, GUI, ML and RAW remain unachieved. [Runtime consumer and next wait](750d-qemu-runtime-consumer.md).
+The pending `10` dependency is now traced to a native FileMgr callback
+registration and its later replacement, identified with a write watchpoint.
+Three virtual-SD controls distinguish no card, a blank file and an owned FAT16
+volume; original firmware identifies the formatted card and maps/attaches its
+filesystem. The Startup gate remains unresolved; catalog completion, FIO
+write/readback, GUI, ML and RAW are unverified. [FileMgr and virtual SD](750d-qemu-file-manager.md).
 [Checked source branches remain unchanged](external-review-2026-12-05.md).
 
 The PC-only QEMU startup experiment now compares empty and explicitly remapped

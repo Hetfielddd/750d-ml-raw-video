@@ -76,6 +76,10 @@ wait index `2`. A longer private continuation did not reach capture preparation
 factory namespace remapping and missing real persistent data remain limitations.
 No physical camera or SD was accessed; the RAW backend remains disabled.
 
+The subsequent [FileMgr/SD experiment](750d-qemu-file-manager.md) qualifies the
+actual registration and replacement of that callback argument, plus native
+virtual-card and filesystem startup observations. It does not yet release the gate.
+
 ## Reproduction
 
 Use the owned line prelude assembled as described in the [handshake instructions](750d-qemu-mpu-handshake.md).

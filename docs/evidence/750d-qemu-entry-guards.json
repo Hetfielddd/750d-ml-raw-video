@@ -33,6 +33,26 @@
       "rejected_before_emulator_start_and_asset_creation": true
     },
     {
+      "case": "file_manager_missing_sd",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "file_manager_invalid_sd",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "file_manager_wrong_properties",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "file_manager_cold_line",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "other_mode_sd_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "picture_wrong_properties",
       "rejected_before_emulator_start_and_asset_creation": true
     },

@@ -170,7 +170,7 @@ def run(args):
     fixture = args.mpu_fixture.read_bytes() if args.mpu_fixture else None
     require((args.mode != 'reset') == (fixture is not None), 'mpu/startup modes require --mpu-fixture; reset forbids it')
     if fixture is not None:
-        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime') else FIXTURE_SHA256
+        expected = STARTUP_FIXTURE_SHA256 if args.mode in ('startup', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime', 'file-manager') else FIXTURE_SHA256
         require(digest(fixture) == expected, 'MPU fixture identity mismatch')
     alignment = getattr(args, 'sio_alignment', None)
     require(alignment in (None, 'off', 'on'), 'Unsupported SIO alignment choice')
@@ -182,23 +182,28 @@ def run(args):
             'error-chain requires --ring-fixture; other modes forbid it')
     property_fixture = getattr(args, 'property_fixture', None)
     require(property_fixture in (None, 'empty', 'factory-remap', 'runtime-neutral'), 'Unsupported property fixture choice')
-    require((args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime')) == (property_fixture is not None),
+    require((args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime', 'file-manager')) == (property_fixture is not None),
             'Property experiment requires --property-fixture; other modes forbid it')
-    require((args.mode == 'picture-runtime') == (property_fixture == 'runtime-neutral'),
-            'picture-runtime requires runtime-neutral; other modes forbid it')
+    require((args.mode in ('picture-runtime', 'file-manager')) == (property_fixture == 'runtime-neutral'),
+            'Runtime consumer experiment requires runtime-neutral; other modes forbid it')
     require(args.mode != 'mpu-handshake' or property_fixture == 'factory-remap',
             'mpu-handshake requires factory-remap property fixture')
     line_choice = getattr(args, 'mpu_line_fixture', None)
     require(line_choice in (None, 'absent', 'high'), 'Unsupported MPU line fixture choice')
-    require((args.mode in ('mpu-handshake', 'picture-runtime')) == (line_choice is not None),
+    require((args.mode in ('mpu-handshake', 'picture-runtime', 'file-manager')) == (line_choice is not None),
             'Handshake experiment requires --mpu-line-fixture; other modes forbid it')
-    require(args.mode != 'picture-runtime' or line_choice == 'high', 'picture-runtime requires high MPU line fixture')
+    require(args.mode not in ('picture-runtime', 'file-manager') or line_choice == 'high',
+            'Runtime consumer experiment requires high MPU line fixture')
     line_path = getattr(args, 'mpu_line_prelude', None)
     require((line_choice == 'high') == (line_path is not None),
             'Only high MPU line fixture requires --mpu-line-prelude')
     line_prelude = line_path.read_bytes() if line_path else None
     if line_prelude is not None:
         require(digest(line_prelude) == MPU_LINE_FIXTURE_SHA256, 'MPU line prelude identity mismatch')
+    sd_choice = getattr(args, 'sd_fixture', None)
+    require(sd_choice in (None, 'absent', 'blank', 'fat16'), 'Unsupported SD fixture choice')
+    require((args.mode == 'file-manager') == (sd_choice is not None),
+            'file-manager requires --sd-fixture; other modes forbid it')
     output = args.output.resolve()
     require(not output.exists(), 'Output must be new')
     require(not output.is_relative_to(Path(__file__).resolve().parents[1]),
@@ -223,13 +228,13 @@ def run(args):
                     for hole in coverage['holes']), 'Ring fixture must stay inside an unrepresented ROM gap')
         require(rom[offset:offset+len(ring_packet)] == b'\xff'*len(ring_packet), 'Ring fixture overlaps known data')
         rom[offset:offset+len(ring_packet)] = ring_packet
-    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'):
+    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime', 'file-manager'):
         from fixture_750d_properties import build
         factory_record = next(r for r in parse_records(data) if r['number'] == 3)
         factory_start = int(factory_record['payload_offset'], 16)
         packets, property_values, property_metadata = build(
             data[factory_start:factory_start+factory_record['bytes']], property_fixture != 'empty',
-            runtime=args.mode == 'picture-runtime')
+            runtime=args.mode in ('picture-runtime', 'file-manager'))
         for address, packet in packets:
             require(any(int(hole['start'], 16) <= address and address+len(packet) <= int(hole['end_exclusive'], 16)
                         for hole in coverage['holes']), 'Property fixture must stay inside a known ROM gap')
@@ -243,6 +248,12 @@ def run(args):
         serial_data[0x20000:0x20040] = pattern()
     (output / '750D/SFDATA.BIN').write_bytes(serial_data)
     (output / 'cf.img').write_bytes(b'\x00' * 0x100000)
+    sd_metadata = None
+    if sd_choice is not None:
+        sd_metadata = {'choice': 'absent', 'physical_media_accessed': False}
+        if sd_choice != 'absent':
+            from fixture_750d_sd import create
+            sd_metadata = create(output/'sd.img', sd_choice == 'fat16')
     # Decode the real entry literals, not replacement source/destination values.
     words = struct.unpack_from('<11I', application, 0x104)
     copies = []
@@ -265,11 +276,11 @@ def run(args):
     if args.mode == 'serial-read':
         report['synthetic_serial_flash'] = '8 MiB zeros except owned 64-byte pattern at offset 20000'
         report['serial_flash_sha256'] = digest(serial_data)
-    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'):
+    if args.mode in ('factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime', 'file-manager'):
         report['synthetic_rom_holes'] = 'FF except three explicitly artificial property packets listed below'
         report['property_fixture'] = property_metadata
         report['rom1_sha256'] = digest(rom)
-    if args.mode in ('mpu-handshake', 'picture-runtime'):
+    if args.mode in ('mpu-handshake', 'picture-runtime', 'file-manager'):
         report['mpu_line_fixture'] = {'choice': line_choice,
                                       'prelude_sha256': digest(line_prelude) if line_prelude else None,
                                       'owned_initial_mmio_write': {'address': '0xd20b0884', 'value': '0x10000'}
@@ -286,6 +297,10 @@ def run(args):
                '-monitor', 'none', '-S', '-gdb', 'unix:'+str(output/'gdb.sock')+',server,nowait',
                '-no-user-config', '-nodefaults', '-drive', 'if=ide,format=raw,file='+str(output/'cf.img'),
                '-d', 'guest_errors,unimp,int', '-D', str(output/'exceptions.log')]
+    if sd_metadata is not None:
+        report['synthetic_sd'] = sd_metadata
+        if sd_choice != 'absent':
+            command.extend(['-drive', 'if=sd,format=raw,snapshot=on,file='+str(output/'sd.img')])
     remote = None
     with (output/'stderr.log').open('w') as log:
         environment = {**os.environ, 'QEMU_EOS_WORKDIR': str(output)}
@@ -337,7 +352,7 @@ def run(args):
                                 0xfe0cd264, 0xfe0cd274, 0xfe0cd284, 0xfe0cd292, 0xfe0cdd36):
                     report['stages'].append({'breakpoint': hex(address), **remote.until(address)})
                 report['native_init_task_handoff_reached'] = True
-                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'):
+                if args.mode in ('startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime', 'file-manager'):
                     report['stages'].append({'breakpoint': '0xfe1756a8', **remote.until(0xfe1756a8)})
                     if args.mode == 'startup-gap':
                         try:
@@ -373,6 +388,12 @@ def run(args):
                         elif args.mode == 'picture-runtime':
                             from observe_750d_qemu_mpu_handshake import observe
                             report['picture_runtime'] = observe(remote, True, property_values)
+                        elif args.mode == 'file-manager':
+                            from observe_750d_qemu_mpu_handshake import observe
+                            from observe_750d_qemu_file_manager import observe as observe_fm
+                            def phase_hook(remote, runtime, owner, dispatch, descriptor):
+                                return observe_fm(remote, runtime, owner, dispatch, descriptor, output, sd_choice)
+                            report['file_manager'] = observe(remote, True, property_values, phase_hook=phase_hook)
                         elif args.mode == 'serial-read':
                             from observe_750d_qemu_serial_read import observe
                             report['serial_read'] = observe(remote, alignment == 'on')
@@ -443,6 +464,13 @@ def run(args):
         report['limits'] = report.get('mpu_handshake', {}).get('limits', 'MPU handshake experiment failed.')
     if args.mode == 'picture-runtime':
         report['limits'] = report.get('picture_runtime', {}).get('limits', 'Runtime property experiment failed.')
+    if args.mode == 'file-manager':
+        report['limits'] = report.get('file_manager', {}).get('limits', 'FileMgr experiment failed.')
+        if sd_choice != 'absent':
+            from fixture_750d_sd import sha256
+            unchanged = sha256(output/'sd.img') == sd_metadata['sha256']
+            report['synthetic_sd']['backing_image_unchanged'] = unchanged
+            report['passed'] &= unchanged
     (output/'report.json').write_text(json.dumps(report, indent=2)+'\n')
     return report
 
@@ -452,12 +480,13 @@ def main():
     parser.add_argument('--records', type=Path, required=True)
     parser.add_argument('--qemu', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime'), required=True)
+    parser.add_argument('--mode', choices=('reset', 'mpu', 'startup', 'startup-gap', 'properties', 'serial-read', 'error-chain', 'factory-read', 'startup-wait', 'mpu-handshake', 'picture-runtime', 'file-manager'), required=True)
     parser.add_argument('--sio-alignment', choices=('off', 'on'))
     parser.add_argument('--ring-fixture', choices=('absent', 'empty'))
     parser.add_argument('--property-fixture', choices=('empty', 'factory-remap', 'runtime-neutral'))
     parser.add_argument('--mpu-line-fixture', choices=('absent', 'high'))
     parser.add_argument('--mpu-line-prelude', type=Path)
+    parser.add_argument('--sd-fixture', choices=('absent', 'blank', 'fat16'))
     parser.add_argument('--mpu-fixture', type=Path)
     args = parser.parse_args()
     try:
