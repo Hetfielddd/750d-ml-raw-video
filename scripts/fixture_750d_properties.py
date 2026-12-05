@@ -75,15 +75,19 @@ def runtime_fields():
             0x0205001a: bytes(4), 0x02050036: bytes(4)}
 
 
-def build(factory, populated, runtime=False, file_number=False):
+def build(factory, populated, runtime=False, file_number=False, storage=False):
     require(not runtime or populated, 'Runtime fixture requires populated virtual packages')
     require(not file_number or runtime, 'File numbering fixture requires runtime values')
+    require(not storage or file_number, 'Storage fixture requires numbering fixture')
     fields = factory_fields(factory)
     values = {target: fields[source][1] for target, source in MAPPING.items()}
     if runtime:
         values.update(runtime_fields())
     if file_number:
         values[0x02040008] = bytes(4)
+    storage_ids = (0x02010007, 0x02010001, 0x02010011, 0x02010016, 0x0201000a, 0x02010004)
+    if storage:
+        values.update({ident: bytes(4) for ident in storage_ids})
     packets = [(address, packet(kind, {key: value for key, value in values.items()
                                       if populated and key & 0xff000000 == kind}))
                for address, kind in ((0xfd100000, 0x02000000),
@@ -109,4 +113,8 @@ def build(factory, populated, runtime=False, file_number=False):
                                        'id': '0x2040008', 'bytes': 4,
                                        'hex': '00000000' if file_number else None,
                                        'camera_default_proven': False}
+    metadata['storage_fixture'] = {'choice': 'zero' if storage else 'absent',
+                                   'owned_fields': [{'id': hex(ident), 'bytes': 4, 'hex': '00000000'}
+                                                    for ident in storage_ids] if storage else [],
+                                   'camera_defaults_proven': False}
     return packets, values, metadata

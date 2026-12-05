@@ -5,6 +5,10 @@ dependency identified in the [FileMgr experiment](750d-qemu-file-manager.md)
 under explicitly artificial inputs. It does not complete Startup or establish
 file writes, capture preparation or RAW video.
 
+Follow-up: the remaining [resource-manager dependency](750d-qemu-resource-readiness.md)
+now has a native storage-publication and local-readiness experiment, with an
+explicit stop before the next unsupported estimated-size input assertion.
+
 ## Cause and controlled input
 
 The native FileMgr property-event handler has a branch identified by its own

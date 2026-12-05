@@ -1,6 +1,22 @@
 {
   "checks": [
     {
+      "case": "other_mode_storage_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "invalid_storage_fixture",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "storage_without_numbering",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
+      "case": "storage_without_fat16",
+      "rejected_before_emulator_start_and_asset_creation": true
+    },
+    {
       "case": "other_mode_file_number_fixture",
       "rejected_before_emulator_start_and_asset_creation": true
     },

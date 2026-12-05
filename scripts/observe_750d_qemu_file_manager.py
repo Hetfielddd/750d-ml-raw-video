@@ -52,7 +52,8 @@ def observe_numbering(remote, fm, descriptor):
             'initial_dependency_cleared_natively': True, 'callback_fields_cleared_natively': True}
 
 
-def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media, file_number=False):
+def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media, file_number=False,
+            storage_choice=None):
     frame = dispatch[13]-184
     entry, _ = until_task(remote, 0xfe0ceb90, startup_owner, frame)
     arguments = words(remote, entry[13], 5)
@@ -95,13 +96,19 @@ def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media,
 
     marker = (b'ERROR SD_DeviceCreate' if media == 'absent' else
               b'[FSU] Attach SC' if media == 'fat16' else b'Name: QEMU! Size: 64')
-    remote.run_until_uart(output/'uart.log', marker)
+    resource = None
+    if storage_choice is not None:
+        from observe_750d_qemu_resource_manager import observe as observe_resource
+        resource = observe_resource(remote, descriptor, storage_choice)
+    else:
+        remote.run_until_uart(output/'uart.log', marker)
     uart = (output/'uart.log').read_bytes()
     recognized = b'Name: QEMU! Size: 64' in uart
     mapped = b'efat_map_filesys 2048' in uart
     attached = b'[FSU] Attach SC' in uart
-    require(recognized == (media != 'absent'), 'Unexpected SD identification result')
-    if media == 'fat16':
+    if resource is None:
+        require(recognized == (media != 'absent'), 'Unexpected SD identification result')
+    if media == 'fat16' and resource is None:
         require(mapped and attached, 'Native FAT volume mapping/attachment not observed')
     elif media == 'blank':
         require(not mapped, 'Blank SD unexpectedly mapped the FAT fixture partition')
@@ -122,6 +129,7 @@ def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media,
                              'object': hex(fm), 'callback': '0xfe0ce2d9', 'argument': '0x10',
                              'task_and_stack_matched': True},
             'file_numbering': numbering,
+            'resource_readiness': resource,
             'native_callback_update': {'watched_address': hex(watched), 'stop_pc': hex(hit[15]),
                                        'task': hex(actor), 'task_name': actor_name,
                                        'saved_caller_return': hex(caller),
@@ -131,6 +139,7 @@ def observe(remote, runtime, startup_owner, dispatch, descriptor, output, media,
                                        'task_stack_matched': True,
                                        'original_store_single_stepped': True},
             'virtual_sd': {'choice': media, 'native_64mib_identification': recognized,
+                           'uart_marker_observation_complete': resource is None,
                            'native_partition_mapping': mapped, 'native_filesystem_attach_marker': attached,
                            'native_missing_card_error': b'ERROR SD_DeviceCreate' in uart},
             'startup_at_stop': {'wait_index': control[7], 'pending_mask': hex(control[8])},

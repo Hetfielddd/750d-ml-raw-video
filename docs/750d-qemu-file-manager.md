@@ -9,6 +9,11 @@ Follow-up: an [opt-in owned numbering property](750d-qemu-file-numbering.md)
 now qualifies the original initial `0x10` notification. The absent-field controls
 below retain their original meaning; the full Startup gate remains unresolved.
 
+An optional [storage/resource observation](750d-qemu-resource-readiness.md)
+now follows native SD metadata to its consumer and stops before the next
+unsupported estimated-size input assertion. It uses separate instruction
+boundaries rather than claiming the UART-marker endpoint below.
+
 ## Registration and the actual writer
 
 Startup calls `FE541428` from `FE0CEB90`. The observer checks the same task and

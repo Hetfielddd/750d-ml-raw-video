@@ -2,6 +2,12 @@
 
 Last updated: December 5, 2026.
 
+Native SD metadata now has a paired propagation experiment: owned storage fields
+allow the actual 2048-byte cluster value to reach RscMgr and satisfy its local
+storage predicate. The next native path rejects an unsupported estimated-size
+input; the observer stops before its assertion. Resource readiness and Startup
+remain incomplete. [Storage/resource boundary](750d-qemu-resource-readiness.md).
+
 The initial FileMgr `0x10` dependency now clears through the original property
 handler and callback when an opt-in owned numbering scalar is present. Paired
 FAT16 runs distinguish the absent field (pending `0x20010`) from owned zero
